@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VALNOVA - Asesoramiento Energético y Telecomunicaciones</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#005792',
+                        secondary: '#0091D1',
+                        accent: '#FF6B35',
+                        light: '#F7F9FC',
+                        dark: '#293241'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            scroll-behavior: smooth;
+        }
+        
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .carousel-slide {
+            opacity: 0;
+            transition: opacity 1s ease-in-out;
+            position: absolute;
+            width: 100%;
+        }
+        
+        .carousel-slide.active {
+            opacity: 1;
+            position: relative;
+        }
+        
+        .shadow-strong {
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+        
+        .file-upload {
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        
+        .file-upload input {
+            position: absolute;
+            top: 0;
+            right: 0;
+            margin: 0;
+            padding: 0;
+            font-size: 20px;
+            cursor: pointer;
+            opacity: 0;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <!-- Header -->
+    <header class="bg-white shadow-md sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center">
+                <!-- Logo VALNOVA -->
+                <div class="flex items-center mr-4">
+                    <img src="https://i.imgur.com/rq4HI01.png" alt="VALNOVA Logo" class="h-24 w-auto">
+                </div>
+                <div>
+                    <h1 class="text-3xl font-bold text-primary">VALNOVA</h1>
+                    <p class="text-sm text-gray-600">Asesoramiento energético y telecomunicaciones</p>
+                </div>
+            </div>
+            
+            <nav class="hidden md:flex space-x-8">
+                <a href="#inicio" class="text-primary hover:text-accent font-medium transition">Inicio</a>
+                <a href="#servicios" class="text-gray-700 hover:text-accent font-medium transition">Servicios</a>
+                <a href="#proceso" class="text-gray-700 hover:text-accent font-medium transition">Cómo Funciona</a>
+                <a href="#contacto" class="text-gray-700 hover:text-accent font-medium transition">Contacto</a>
+            </nav>
+            
+            <button id="menu-btn" class="md:hidden text-primary text-xl">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+        
+        <!-- Mobile Menu -->
+        <div id="mobile-menu" class="hidden md:hidden bg-white shadow-lg">
+            <div class="flex flex-col py-4">
+                <a href="#inicio" class="py-2 px-4 text-primary hover:bg-gray-100">Inicio</a>
+                <a href="#servicios" class="py-2 px-4 text-gray-700 hover:bg-gray-100">Servicios</a>
+                <a href="#proceso" class="py-2 px-4 text-gray-700 hover:bg-gray-100">Cómo Funciona</a>
+                <a href="#contacto" class="py-2 px-4 text-gray-700 hover:bg-gray-100">Contacto</a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Banner Carousel -->
+    <section id="inicio" class="relative overflow-hidden bg-gray-800 h-[500px]">
+        <div class="carousel-slide active">
+            <!-- Tamaño recomendado de imágenes: 1920x500px -->
+            <div class="bg-gray-200 h-[500px] flex items-center justify-center text-white text-3xl font-bold bg-cover bg-center" style="background-image: linear-gradient(rgba(0, 87, 146, 0.7), rgba(0, 145, 209, 0.7)), url('https://images.unsplash.com/photo-1602003095776-8d07f8db3df5?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1920&h=500&q=80')">
+                <div class="text-center px-4">
+                    <h2 class="text-4xl md:text-5xl font-bold mb-4">Ahorra hasta un 40% en tus facturas</h2>
+                    <p class="text-xl max-w-2xl mx-auto">Analizamos tus facturas y encontramos la mejor solución para ti</p>
+                    <a href="#contacto" class="mt-8 inline-block bg-accent px-8 py-3 rounded-lg text-white font-semibold hover:bg-opacity-90 transition">Enviar Factura</a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="carousel-slide">
+            <div class="bg-gray-200 h-[500px] flex items-center justify-center text-white text-3xl font-bold bg-cover bg-center" style="background-image: linear-gradient(rgba(0, 87, 146, 0.7), rgba(0, 145, 209, 0.7)), url('https://images.unsplash.com/photo-1614064641938-3bbee52942c7?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1920&h=500&q=80')">
+                <div class="text-center px-4">
+                    <h2 class="text-4xl md:text-5xl font-bold mb-4">Las mejores tarifas de luz, fibra y móvil</h2>
+                    <p class="text-xl max-w-2xl mx-auto">Compara todas las ofertas del mercado sin complicaciones</p>
+                    <a href="#servicios" class="mt-8 inline-block bg-accent px-8 py-3 rounded-lg text-white font-semibold hover:bg-opacity-90 transition">Ver Servicios</a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="carousel-slide">
+            <div class="bg-gray-200 h-[500px] flex items-center justify-center text-white text-3xl font-bold bg-cover bg-center" style="background-image: linear-gradient(rgba(0, 87, 146, 0.7), rgba(0, 145, 209, 0.7)), url('https://images.unsplash.com/photo-1537498425277-c283d32ef9db?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1920&h=500&q=80')">
+                <div class="text-center px-4">
+                    <h2 class="text-4xl md:text-5xl font-bold mb-4">Servicio personalizado de asesoramiento</h2>
+                    <p class="text-xl max-w-2xl mx-auto">Expertos analizando tu consumo y recomendando la mejor opción</p>
+                    <a href="#proceso" class="mt-8 inline-block bg-accent px-8 py-3 rounded-lg text-white font-semibold hover:bg-opacity-90 transition">Cómo Funciona</a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="absolute bottom-6 left-1/2 transform -translate-x-1/2 flex space-x-2">
+            <button class="carousel-dot w-3 h-3 rounded-full bg-white opacity-50"></button>
+            <button class="carousel-dot w-3 h-3 rounded-full bg-white opacity-50"></button>
+            <button class="carousel-dot w-3 h-3 rounded-full bg-white opacity-50"></button>
+        </div>
+    </section>
+
+    <!-- Servicios -->
+    <section id="servicios" class="py-20">
+        <div class="container mx-auto px-4">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl md:text-4xl font-bold text-primary mb-4">Nuestros Servicios</h2>
+                <p class="max-w-2xl mx-auto text-gray-600">Te ayudamos a optimizar tus contratos de servicios para que ahorres dinero sin sacrificar calidad</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                    <div class="bg-primary h-40 flex items-center justify-center">
+                        <i class="fas fa-lightbulb text-white text-6xl"></i>
+                    </div>
+                    <div class="p-6">
+                        <h3 class="text-xl font-bold text-primary mb-3">Asesoramiento Energético</h3>
+                        <p class="text-gray-600 mb-4">Analizamos tu consumo eléctrico, revisamos tu factura y te recomendamos la mejor tarifa según tus hábitos.</p>
+                        <ul class="text-gray-600 mb-4">
+                            <li class="flex items-center mb-2">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Comparación entre todas las comercializadoras.
+                            </li>
+                            <li class="flex items-center mb-2">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Análisis de discriminación horaria.
+                            </li>
+                            <li class="flex items-center">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Optimización de potencia contratada.
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                    <div class="bg-secondary h-40 flex items-center justify-center">
+                        <i class="fas fa-wifi text-white text-6xl"></i>
+                    </div>
+                    <div class="p-6">
+                        <h3 class="text-xl font-bold text-primary mb-3">Internet y Fibra Óptica</h3>
+                        <p class="text-gray-600 mb-4">Te asesoramos sobre las mejores ofertas de fibra y ADSL según tu zona de cobertura y necesidades reales.</p>
+                        <ul class="text-gray-600 mb-4">
+                            <li class="flex items-center mb-2">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Comparación de velocidad y precios.
+                            </li>
+                            <li class="flex items-center mb-2">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Paquetes de TV, telefonía fija y móvil.
+                            </li>
+                            <li class="flex items-center">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Análisis de permanencias y promociones.
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                    <div class="bg-accent h-40 flex items-center justify-center">
+                        <i class="fas fa-mobile-alt text-white text-6xl"></i>
+                    </div>
+                    <div class="p-6">
+                        <h3 class="text-xl font-bold text-primary mb-3">Tarifas Móviles</h3>
+                        <p class="text-gray-600 mb-4">Revisamos tu consumo de datos, minutos y SMS para ofrecerte el mejor plan móvil adaptado a tu uso real.</p>
+                        <ul class="text-gray-600 mb-4">
+                            <li class="flex items-center mb-2">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Comparación entre operadores.
+                            </li>
+                            <li class="flex items-center mb-2">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Análisis de consumos.
+                            </li>
+                            <li class="flex items-center">
+                                <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                Recomendación de tarifas de prepago o contrato.
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Proceso de trabajo -->
+    <section id="proceso" class="py-20 bg-gradient-to-b from-white to-gray-100">
+        <div class="container mx-auto px-4">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl md:text-4xl font-bold text-primary mb-4">Cómo Funciona</h2>
+                <p class="max-w-2xl mx-auto text-gray-600">En tan solo 4 sencillos pasos puedes empezar a ahorrar en tus facturas de servicios</p>
+            </div>
+            
+            <div class="flex flex-col md:flex-row items-center justify-center space-y-12 md:space-y-0 md:space-x-8">
+                <div class="bg-white p-6 rounded-xl shadow-lg text-center w-full max-w-xs">
+                    <div class="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4">1</div>
+                    <h3 class="text-xl font-bold text-primary mb-3">Sube tus facturas</h3>
+                    <p class="text-gray-600">Envía tus últimas facturas de luz, fibra o móvil a través de nuestro formulario.</p>
+                </div>
+                
+                <div class="hidden md:block">
+                    <i class="fas fa-arrow-right text-3xl text-gray-400"></i>
+                </div>
+                
+                <div class="bg-white p-6 rounded-xl shadow-lg text-center w-full max-w-xs">
+                    <div class="w-16 h-16 rounded-full bg-secondary flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4">2</div>
+                    <h3 class="text-xl font-bold text-primary mb-3">Estudiamos tu caso</h3>
+                    <p class="text-gray-600">Nuestros expertos analizan tu consumo y necesidades para encontrar la mejor solución.</p>
+                </div>
+                
+                <div class="hidden md:block">
+                    <i class="fas fa-arrow-right text-3xl text-gray-400"></i>
+                </div>
+                
+                <div class="bg-white p-6 rounded-xl shadow-lg text-center w-full max-w-xs">
+                    <div class="w-16 h-16 rounded-full bg-accent flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4">3</div>
+                    <h3 class="text-xl font-bold text-primary mb-3">Te enviamos propuestas</h3>
+                    <p class="text-gray-600">Recibirás una comparativa personalizada con las mejores ofertas disponibles.</p>
+                </div>
+                
+                <div class="hidden md:block">
+                    <i class="fas fa-arrow-right text-3xl text-gray-400"></i>
+                </div>
+                
+                <div class="bg-white p-6 rounded-xl shadow-lg text-center w-full max-w-xs">
+                    <div class="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4">4</div>
+                    <h3 class="text-xl font-bold text-primary mb-3">Cambio gestionado</h3>
+                    <p class="text-gray-600">Te ayudamos con todo el proceso de cambio sin complicaciones ni costos adicionales.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Formulario de contacto -->
+    <section id="contacto" class="py-20">
+        <div class="container mx-auto px-4">
+            <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-strong overflow-hidden">
+                <div class="md:flex">
+                    <div class="md:w-1/2 bg-primary text-white p-10 flex flex-col justify-center">
+                        <div class="mb-4">
+                            <img src="https://i.imgur.com/FBymgCy.png" alt="VALNOVA Asesoramiento" class="w-full max-h-25 object-contain">
+                        </div>
+                        <h2 class="text-3xl font-bold mb-4">Envíanos tus facturas</h2>
+                        <p class="mb-6">Sube tus facturas y datos de contacto. Un experto las analizará y te enviará las mejores propuestas personalizadas.</p>
+                        <div class="flex items-center mb-3">
+                            <i class="fas fa-check-circle text-white mr-2"></i>
+                            <p>Asesoramiento gratuito</p>
+                        </div>
+                        <div class="flex items-center mb-3">
+                            <i class="fas fa-check-circle text-white mr-2"></i>
+                            <p>Análisis sin compromiso</p>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-check-circle text-white mr-2"></i>
+                            <p>Seguimiento personalizado</p>
+                        </div>
+                    </div>
+                    
+                    <div class="md:w-1/2 p-10">
+                        <form id="factura-form" class="space-y-6">
+                            <div>
+                                <label class="block text-gray-700 mb-2">Nombre completo</label>
+                                <input type="text" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Tu nombre" required>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-gray-700 mb-2">Correo electrónico</label>
+                                <input type="email" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="tu@email.com" required>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-gray-700 mb-2">Teléfono de contacto</label>
+                                <input type="tel" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="+34 600 000 000" required>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-gray-700 mb-2">¿En qué servicio deseas ahorrar?</label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <label class="flex items-center">
+                                        <input type="checkbox" class="mr-2"> Luz
+                                    </label>
+                                    <label class="flex items-center">
+                                        <input type="checkbox" class="mr-2"> Fibra
+                                    </label>
+                                    <label class="flex items-center">
+                                        <input type="checkbox" class="mr-2"> Móvil
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-gray-700 mb-2">Sube tus facturas</label>
+                                <div class="file-upload border-2 border-dashed rounded-lg p-6 text-center">
+                                    <i class="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-3"></i>
+                                    <p class="text-gray-600 mb-2">Arrastra tus facturas aquí o haz clic para subir</p>
+                                    <p class="text-xs text-gray-500">Formatos soportados: PDF, JPG, PNG. Max 10MB por archivo</p>
+                                    <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" class="cursor-pointer">
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center">
+                                <input type="checkbox" class="mr-2" required>
+                                <p class="text-gray-600 text-sm">Acepto la política de privacidad y el tratamiento de mis datos</p>
+                            </div>
+                            
+                            <button type="submit" class="w-full bg-accent text-white py-3 rounded-lg font-semibold hover:bg-opacity-90 transition">Enviar para análisis</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="bg-dark text-white py-12">
+        <div class="container mx-auto px-4">
+            <div class="md:flex md:justify-between">
+                <div class="mb-8 md:mb-0">
+                    <div class="flex items-center mb-4">
+                        <div class="bg-white rounded-full w-10 h-10 flex items-center justify-center text-primary font-bold mr-3">
+                            VN
+                        </div>
+                        <h3 class="text-xl font-bold">VALNOVA</h3>
+                    </div>
+                    <p class="text-gray-400 max-w-md mb-4">Expertos en asesoramiento energético y telecomunicaciones. Trabajamos para que ahorres en tus facturas con las mejores tarifas del mercado.</p>
+                    <div class="flex space-x-4">
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-facebook-f"></i></a>
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-twitter"></i></a>
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-linkedin-in"></i></a>
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-instagram"></i></a>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-8">
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">Enlaces</h4>
+                        <ul class="space-y-2">
+                            <li><a href="#inicio" class="text-gray-400 hover:text-white transition">Inicio</a></li>
+                            <li><a href="#servicios" class="text-gray-400 hover:text-white transition">Servicios</a></li>
+                            <li><a href="#proceso" class="text-gray-400 hover:text-white transition">Cómo Funciona</a></li>
+                            <li><a href="#contacto" class="text-gray-400 hover:text-white transition">Contacto</a></li>
+                        </ul>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">Legal</h4>
+                        <ul class="space-y-2">
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Política de Privacidad</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Términos y Condiciones</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Aviso Legal</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Cookies</a></li>
+                        </ul>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">Contacto</h4>
+                        <ul class="space-y-3 text-gray-400">
+                            <li class="flex items-start">
+                                <i class="fas fa-map-marker-alt mt-1 mr-3"></i>
+                                <span>Avenida Villanueva de Córdoba 116</span>
+                            </li>
+                            <li class="flex items-center">
+                                <i class="fas fa-phone mr-3"></i>
+                                <span>667932895</span>
+                            </li>
+                            <li class="flex items-center">
+                                <i class="fas fa-envelope mr-3"></i>
+                                <span>info@valnovaconsulting.es</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="border-t border-gray-800 mt-8 pt-8 text-center text-gray-500">
+                <p>&copy; 2025 VALNOVA - Todos los derechos reservados</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- JavaScript -->
+    <script>
+        // Mobile menu toggle
+        document.getElementById('menu-btn').addEventListener('click', function() {
+            document.getElementById('mobile-menu').classList.toggle('hidden');
+        });
+        
+        // Carousel functionality
+        document.addEventListener('DOMContentLoaded', function() {
+            let currentSlide = 0;
+            const slides = document.querySelectorAll('.carousel-slide');
+            const dots = document.querySelectorAll('.carousel-dot');
+            const slideCount = slides.length;
+            
+            function showSlide(index) {
+                slides.forEach(slide => slide.classList.remove('active'));
+                slides[index].classList.add('active');
+                
+                dots.forEach(dot => dot.classList.remove('bg-opacity-100'));
+                dots.forEach(dot => dot.classList.add('opacity-50'));
+                
+                dots[index].classList.remove('opacity-50');
+                dots[index].classList.add('bg-opacity-100');
+                
+                currentSlide = index;
+            }
+            
+            // Initialize dots
+            dots.forEach((dot, index) => {
+                dot.addEventListener('click', () => showSlide(index));
+            });
+            
+            // Auto slide change
+            setInterval(() => {
+                let nextSlide = (currentSlide + 1) % slideCount;
+                showSlide(nextSlide);
+            }, 5000);
+            
+            // Show first slide initially
+            showSlide(0);
+            
+            // Form submission
+            document.getElementById('factura-form').addEventListener('submit', function(e) {
+                e.preventDefault();
+                alert('¡Gracias! Hemos recibido tu factura. Un asesor se pondrá en contacto contigo en las próximas 24 horas.');
+                this.reset();
+            });
+            
+            // Smooth scrolling for anchor links
+            document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+                anchor.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    document.querySelector(this.getAttribute('href')).scrollIntoView({
+                        behavior: 'smooth'
+                    });
+                    // Close mobile menu if open
+                    document.getElementById('mobile-menu').classList.add('hidden');
+                });
+            });
+        });
+    </script>
+</body>
+</html>
