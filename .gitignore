@@ -1,0 +1,8 @@
+# Cachés y basura de despliegue
+.gradle/
+**/.gradle/
+.DS_Store
+src/src/
+gus-fitness*Deployment*.html
+.vercel/
+node_modules/

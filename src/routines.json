@@ -1,0 +1,1234 @@
+{
+  "routines": [
+    {
+      "id": "tiron-lunes",
+      "name": "Día 1: Tirón",
+      "subtitle": "Lunes · Espalda, Bíceps y Deltoides Posterior",
+      "dayOfWeek": 1,
+      "exercises": [
+        {
+          "id": "tiron-curl-polea-unilateral",
+          "name": "Curl de bíceps en polea unilateral",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-10 (RIR 0) | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 15,
+            "reps": 10,
+            "rir": 0
+          }
+        },
+        {
+          "id": "tiron-jalon-neutro",
+          "name": "Jalón con agarre neutro",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 60,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "tiron-remo-espalda-alta-maquina",
+          "name": "Remo de espalda alta en máquina",
+          "muscle": "Espalda alta",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "Remo bajo. Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 55,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "tiron-remo-unilateral-polea-sentado",
+          "name": "Remo unilateral en polea sentado",
+          "muscle": "Dorsales",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 40,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "tiron-remo-en-t",
+          "name": "Remo en T",
+          "muscle": "Espalda alta",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 1,
+          "restSecs": 120,
+          "notes": "RIR 1 primera serie",
+          "seedLast": {
+            "weight": 50,
+            "reps": 10,
+            "rir": 1
+          }
+        },
+        {
+          "id": "tiron-peck-deck-reversa",
+          "name": "Peck deck reversa",
+          "muscle": "Deltoides posterior",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 45,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "tiron-curl-predicador-mancuernas",
+          "name": "Curl predicador con mancuernas",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x10-12 y 2x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Unilateral. Top Set 1x10-12 | Back Off 2x12-15 (-10% peso)",
+          "seedLast": {
+            "weight": 14,
+            "reps": 11,
+            "rir": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "empuje-martes",
+      "name": "Día 2: Empuje",
+      "subtitle": "Martes · Pectoral, Hombro y Tríceps",
+      "dayOfWeek": 2,
+      "exercises": [
+        {
+          "id": "empuje-elevaciones-laterales-maquina",
+          "name": "Elevaciones laterales en máquina",
+          "muscle": "Deltoides lateral",
+          "sets": 2,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 1x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-10 | Back Off 1x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 40,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "empuje-extension-unilateral-polea",
+          "name": "Extensión unilateral en polea",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 17.5,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "empuje-press-inclinado-smith",
+          "name": "Press inclinado en Smith",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 1,
+          "restSecs": 120,
+          "notes": "RIR 1 primera serie. Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 70,
+            "reps": 9,
+            "rir": 1
+          }
+        },
+        {
+          "id": "empuje-press-hombro-maquina",
+          "name": "Press de hombro en máquina",
+          "muscle": "Deltoides anterior",
+          "sets": 2,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "2x8-10",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 60,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "empuje-press-plano-maquina",
+          "name": "Press plano en máquina",
+          "muscle": "Pectoral",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 75,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "empuje-cruces-maquina",
+          "name": "Cruces en máquina",
+          "muscle": "Pectoral",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 65,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "empuje-elevaciones-laterales-polea",
+          "name": "Elevaciones laterales en polea",
+          "muscle": "Deltoides lateral",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x10-12 y 1x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Bilateral tumbado o unilateral (polea entre cadera y rodilla). Top Set 1x10-12 | Back Off 1x12-15",
+          "seedLast": {
+            "weight": 10,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "empuje-extension-unilateral-polea-overhead",
+          "name": "Extensión unilateral en polea overhead",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 15,
+            "reps": 11,
+            "rir": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "pierna-a-miercoles",
+      "name": "Día 3: Pierna A",
+      "subtitle": "Miércoles · Cuádriceps, Aductor, Isquios, Gemelo y Abdomen",
+      "dayOfWeek": 3,
+      "exercises": [
+        {
+          "id": "pierna-a-crunch-abdominal-polea",
+          "name": "Crunch abdominal en polea",
+          "muscle": "Abdominales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 50,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-a-elevaciones-gemelos-sentado",
+          "name": "Elevaciones de gemelos sentado",
+          "muscle": "Gemelos",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 40,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-a-aductor-maquina",
+          "name": "Aductor en máquina",
+          "muscle": "Aductor",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x10-12 y 2x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x10-12 | Back Off 2x12-15 (-10% peso)",
+          "seedLast": {
+            "weight": 60,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-a-extension-cuadriceps-maquina",
+          "name": "Extensión de cuádriceps en máquina",
+          "muscle": "Cuádriceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x10-12 y 2x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x10-12 | Back Off 2x12-15 (-10% peso)",
+          "seedLast": {
+            "weight": 70,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-a-curl-isquiotibiales-sentado",
+          "name": "Curl de isquiotibiales sentado",
+          "muscle": "Isquiotibiales",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 60,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-a-sentadilla-pendulum",
+          "name": "Sentadilla Pendulum",
+          "muscle": "Cuádriceps",
+          "sets": 2,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "2x8-10",
+          "hasBackOff": false,
+          "rir": 1,
+          "restSecs": 150,
+          "notes": "RIR 1",
+          "seedLast": {
+            "weight": 80,
+            "reps": 9,
+            "rir": 1
+          }
+        },
+        {
+          "id": "pierna-a-prensa-45",
+          "name": "Prensa 45°",
+          "muscle": "Cuádriceps",
+          "sets": 1,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "1x10-12",
+          "hasBackOff": false,
+          "rir": 1,
+          "restSecs": 150,
+          "notes": "RIR 1",
+          "seedLast": {
+            "weight": 180,
+            "reps": 11,
+            "rir": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "torso-viernes",
+      "name": "Día 4: Torso",
+      "subtitle": "Viernes · Pectoral, Espalda, Hombro, Bíceps y Tríceps",
+      "dayOfWeek": 5,
+      "exercises": [
+        {
+          "id": "torso-elevaciones-laterales-mancuernas",
+          "name": "Elevaciones laterales con mancuernas",
+          "muscle": "Deltoides lateral",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x8-12 y 2x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-12 | Back Off 2x12-15 (-10% peso)",
+          "seedLast": {
+            "weight": 12.5,
+            "reps": 10,
+            "rir": 0
+          }
+        },
+        {
+          "id": "torso-jalon-prono-polea",
+          "name": "Jalón prono en polea",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 65,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "torso-press-inclinado-maquina",
+          "name": "Press inclinado en máquina",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 70,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "torso-remo-espalda-alta-polea",
+          "name": "Remo de espalda alta en polea",
+          "muscle": "Espalda alta",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 120,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 60,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "torso-press-plano-smith",
+          "name": "Press plano en Smith",
+          "muscle": "Pectoral",
+          "sets": 2,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 1x10-12",
+          "hasBackOff": true,
+          "rir": 1,
+          "restSecs": 120,
+          "notes": "RIR 1. Top Set 1x8-10 | Back Off 1x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 75,
+            "reps": 9,
+            "rir": 1
+          }
+        },
+        {
+          "id": "torso-pajaros-polea",
+          "name": "Pájaros en polea",
+          "muscle": "Deltoides posterior",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x10-12 y 2x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x10-12 | Back Off 2x12-15 (-10% peso). Cruce de poleas a la altura de los ojos",
+          "seedLast": {
+            "weight": 10,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "torso-ez-bar-curl",
+          "name": "EZ-Bar Curl",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 30,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "torso-extension-triceps-barra-polea",
+          "name": "Extensión de tríceps con barra en polea",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 32.5,
+            "reps": 9,
+            "rir": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "pierna-b-sabado",
+      "name": "Día 5: Pierna B",
+      "subtitle": "Sábado · Isquios, Cuádriceps, Aductor, Gemelo y Abdomen",
+      "dayOfWeek": 6,
+      "exercises": [
+        {
+          "id": "pierna-b-crunch-abdominal-polea",
+          "name": "Crunch abdominal en polea",
+          "muscle": "Abdominales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 50,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-b-elevaciones-gemelos-maquina",
+          "name": "Elevaciones de gemelos en máquina",
+          "muscle": "Gemelos",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "backOffRepsMin": 10,
+          "backOffRepsMax": 12,
+          "targetReps": "1x8-10 y 2x10-12",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Usa una prensa de placas a ser posible. Top Set 1x8-10 | Back Off 2x10-12 (-10% peso)",
+          "seedLast": {
+            "weight": 80,
+            "reps": 9,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-b-aductor-maquina",
+          "name": "Aductor en máquina",
+          "muscle": "Aductor",
+          "sets": 2,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "2x12-15",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 55,
+            "reps": 13,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-b-peso-muerto-rumano",
+          "name": "Peso muerto rumano",
+          "muscle": "Isquiotibiales",
+          "sets": 2,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "2x8-10",
+          "hasBackOff": false,
+          "rir": 1,
+          "restSecs": 150,
+          "notes": "RIR 1",
+          "seedLast": {
+            "weight": 90,
+            "reps": 9,
+            "rir": 1
+          }
+        },
+        {
+          "id": "pierna-b-extension-cuadriceps-unilateral",
+          "name": "Extensión de cuádriceps unilateral",
+          "muscle": "Cuádriceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "backOffRepsMin": 12,
+          "backOffRepsMax": 15,
+          "targetReps": "1x10-12 y 2x12-15",
+          "hasBackOff": true,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "Unilateral. Top Set 1x10-12 | Back Off 2x12-15 (-10% peso)",
+          "seedLast": {
+            "weight": 35,
+            "reps": 11,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-b-curl-isquiotibiales-sentado",
+          "name": "Curl de isquiotibiales sentado",
+          "muscle": "Isquiotibiales",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "rir": 0,
+          "restSecs": 90,
+          "notes": "RIR 0",
+          "seedLast": {
+            "weight": 55,
+            "reps": 13,
+            "rir": 0
+          }
+        },
+        {
+          "id": "pierna-b-sentadilla-bulgara-mancuernas",
+          "name": "Sentadilla búlgara con mancuernas",
+          "muscle": "Cuádriceps",
+          "sets": 2,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "2x10-12",
+          "hasBackOff": false,
+          "rir": 1,
+          "restSecs": 120,
+          "notes": "RIR 1",
+          "seedLast": {
+            "weight": 22,
+            "reps": 11,
+            "rir": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "gluteo-cadena-posterior-lunes",
+      "name": "Glúteo y Cadena Posterior (Lunes)",
+      "subtitle": "Lunes · Énfasis Estiramiento · Glúteos, Isquios, Aductores y Core",
+      "dayOfWeek": 1,
+      "exercises": [
+        {
+          "id": "gcp-hip-thrust-barra",
+          "name": "Hip Thrust con barra (Pesado)",
+          "muscle": "Glúteos",
+          "sets": 4,
+          "repsMin": 8,
+          "repsMax": 12,
+          "targetReps": "8, 8, 10, 12",
+          "hasBackOff": false,
+          "restSecs": 120,
+          "notes": "Tempo: 2-1-1-2 (aguanta 2 segundos arriba apretando el glúteo).",
+          "seedLast": {
+            "weight": 80,
+            "reps": 10
+          }
+        },
+        {
+          "id": "gcp-prensa-45-pies-altos",
+          "name": "Prensa de piernas a 45º (Pies altos y separados)",
+          "muscle": "Glúteos / Isquios",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Pies altos y separados para máximo estiramiento de glúteo e isquios. Tempo: 3-1-1-0.",
+          "seedLast": {
+            "weight": 100,
+            "reps": 10
+          }
+        },
+        {
+          "id": "gcp-peso-muerto-rumano-mancuernas",
+          "name": "Peso Muerto Rumano con mancuernas",
+          "muscle": "Isquiotibiales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 10,
+          "targetReps": "3x10",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Mancuernas pegadas a las piernas para evitar palanca lumbar. Tempo: 3-1-1-0.",
+          "seedLast": {
+            "weight": 16,
+            "reps": 10
+          }
+        },
+        {
+          "id": "gcp-zancadas-bulgaras-mancuernas",
+          "name": "Zancadas búlgaras con mancuernas (Inclinación de torso)",
+          "muscle": "Glúteos",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12/pierna",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Inclina ligeramente el torso hacia delante para estirar el glúteo al máximo. Tempo: 2-1-1-0. Descanso 60s entre piernas.",
+          "seedLast": {
+            "weight": 10,
+            "reps": 12
+          }
+        },
+        {
+          "id": "gcp-aductores-maquina",
+          "name": "Aductores en máquina (Superserie)",
+          "muscle": "Aductor",
+          "sets": 3,
+          "repsMin": 15,
+          "repsMax": 15,
+          "targetReps": "3x15",
+          "hasBackOff": false,
+          "restSecs": 15,
+          "notes": "Superserie con Plancha abdominal. Tempo: 2-0-1-1.",
+          "seedLast": {
+            "weight": 40,
+            "reps": 15
+          }
+        },
+        {
+          "id": "gcp-plancha-abdominal",
+          "name": "Plancha abdominal clásica (Superserie Core)",
+          "muscle": "Abdominales",
+          "sets": 3,
+          "repsMin": 45,
+          "repsMax": 45,
+          "targetReps": "3x45 seg",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Superserie tras Aductores. Manteniendo retroversión pélvica. Descanso 60s al terminar.",
+          "seedLast": {
+            "weight": 0,
+            "reps": 45
+          }
+        }
+      ]
+    },
+    {
+      "id": "torso-estetico-brazos-martes",
+      "name": "Torso Estético y Brazos (Martes)",
+      "subtitle": "Martes · Pecho, Espalda segura y Brazos",
+      "dayOfWeek": 2,
+      "exercises": [
+        {
+          "id": "teb-press-banca-mancuernas-15",
+          "name": "Press de banca con mancuernas (Inclinación 15º)",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Pecho firme y tono muscular sin volumen excesivo. Tempo: 3-0-1-0.",
+          "seedLast": {
+            "weight": 12,
+            "reps": 10
+          }
+        },
+        {
+          "id": "teb-pullover-polea-alta-cuerda",
+          "name": "Pullover en polea alta con cuerda",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 75,
+          "notes": "Tracción pura en plano sagital sin carga axial ni flexión lumbar. Tempo: 3-1-1-1.",
+          "seedLast": {
+            "weight": 20,
+            "reps": 12
+          }
+        },
+        {
+          "id": "teb-curl-biceps-banco-inclinado",
+          "name": "Curl de bíceps con mancuernas en banco inclinado (Superserie)",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12",
+          "hasBackOff": false,
+          "restSecs": 15,
+          "notes": "Superserie con Extensión de tríceps. Banco a 45º para aislar el bíceps. Tempo: 3-0-1-0.",
+          "seedLast": {
+            "weight": 8,
+            "reps": 12
+          }
+        },
+        {
+          "id": "teb-extension-triceps-polea-cuerda",
+          "name": "Extensión de tríceps en polea con cuerda (Superserie)",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 65,
+          "notes": "Superserie tras Curl Inclinado. Abre la cuerda al final. Tempo: 2-0-1-1. Descanso 65s.",
+          "seedLast": {
+            "weight": 15,
+            "reps": 12
+          }
+        },
+        {
+          "id": "teb-curl-martillo",
+          "name": "Curl de bíceps tipo Martillo",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Trabaja la braquiorradial (bíceps y antebrazos). Tempo: 2-0-1-0.",
+          "seedLast": {
+            "weight": 8,
+            "reps": 12
+          }
+        },
+        {
+          "id": "teb-extensiones-muneca",
+          "name": "Extensiones de muñeca con barra ligera o mancuernas",
+          "muscle": "Antebrazos",
+          "sets": 3,
+          "repsMin": 15,
+          "repsMax": 20,
+          "targetReps": "3x15-20",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "Tempo: 2-0-1-1.",
+          "seedLast": {
+            "weight": 5,
+            "reps": 15
+          }
+        }
+      ]
+    },
+    {
+      "id": "cuadriceps-gluteo-miercoles",
+      "name": "Cuádriceps y Glúteo (Miércoles)",
+      "subtitle": "Miércoles · Énfasis Contracción · Cuádriceps, Glúteo y Gemelos",
+      "dayOfWeek": 3,
+      "exercises": [
+        {
+          "id": "cg-sentadilla-goblet-cunas",
+          "name": "Sentadilla Goblet con talones elevados (en cuñas)",
+          "muscle": "Cuádriceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Mancuerna al pecho, torso vertical eliminando tensión lumbar. Tempo: 3-1-1-0.",
+          "seedLast": {
+            "weight": 16,
+            "reps": 10
+          }
+        },
+        {
+          "id": "cg-patada-gluteo-polea",
+          "name": "Patada de glúteo en polea baja",
+          "muscle": "Glúteos",
+          "sets": 4,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "4x12-15",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "Cuerpo ligeramente inclinado apoyado en polea. Contracción máxima arriba. Tempo: 2-0-1-2. 45s entre piernas.",
+          "seedLast": {
+            "weight": 10,
+            "reps": 12
+          }
+        },
+        {
+          "id": "cg-extension-cuadriceps-maquina",
+          "name": "Extensión de cuádriceps en máquina",
+          "muscle": "Cuádriceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12",
+          "hasBackOff": false,
+          "restSecs": 75,
+          "notes": "Última serie: Drop Set doble (baja el peso un 30% dos veces al fallo técnico). Tempo: 2-0-1-1.",
+          "seedLast": {
+            "weight": 35,
+            "reps": 12
+          }
+        },
+        {
+          "id": "cg-hip-thrust-unilateral",
+          "name": "Hip Thrust unilateral con mancuerna en la pelvis",
+          "muscle": "Glúteos",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15/pierna",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "Corrige asimetrías y busca fatiga metabólica por contracción. Tempo: 2-0-1-1.",
+          "seedLast": {
+            "weight": 14,
+            "reps": 12
+          }
+        },
+        {
+          "id": "cg-elevacion-gemelos-sentada",
+          "name": "Elevación de gemelos sentada (Máquina o mancuernas)",
+          "muscle": "Gemelos",
+          "sets": 4,
+          "repsMin": 15,
+          "repsMax": 15,
+          "targetReps": "4x15",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Pausa de 2s en estiramiento abajo para eliminar rebote del tendón de Aquiles. Tempo: 2-2-1-1.",
+          "seedLast": {
+            "weight": 25,
+            "reps": 15
+          }
+        }
+      ]
+    },
+    {
+      "id": "torso-funcional-core-jueves",
+      "name": "Torso Funcional y Core (Jueves)",
+      "subtitle": "Jueves · Espalda segura, Hombros, Core y Brazos",
+      "dayOfWeek": 4,
+      "exercises": [
+        {
+          "id": "tfc-dominadas-asistidas",
+          "name": "Dominadas asistidas (Máquina o Banda elástica)",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "3x8-10",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Descompresión natural lumbar. Trabajo escapular y dorsal sin presión lumbar. Tempo: 3-0-1-1.",
+          "seedLast": {
+            "weight": 0,
+            "reps": 8
+          }
+        },
+        {
+          "id": "tfc-press-hombros-mancuernas-80",
+          "name": "Press de hombros con mancuernas sentada (Banco a 80º)",
+          "muscle": "Hombros",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 75,
+          "notes": "El apoyo del banco protege la espalda. Evita arquear la lumbar. Tempo: 3-0-1-0.",
+          "seedLast": {
+            "weight": 8,
+            "reps": 10
+          }
+        },
+        {
+          "id": "tfc-dead-bug",
+          "name": "Dead Bug lento y controlado (Superserie Core)",
+          "muscle": "Abdominales",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12 alternas",
+          "hasBackOff": false,
+          "restSecs": 15,
+          "notes": "Superserie con Pallof Press. Mantén la lumbar pegada al suelo.",
+          "seedLast": {
+            "weight": 0,
+            "reps": 12
+          }
+        },
+        {
+          "id": "tfc-pallof-press",
+          "name": "Pallof Press con banda o polea (Superserie Core)",
+          "muscle": "Abdominales",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12/lado",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Superserie tras Dead Bug. Anti-rotación estricta. Descanso 60s al terminar.",
+          "seedLast": {
+            "weight": 10,
+            "reps": 12
+          }
+        },
+        {
+          "id": "tfc-curl-biceps-polea-barra-recta",
+          "name": "Curl de bíceps en polea baja con barra recta",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Tensión constante durante todo el recorrido. Tempo: 2-0-1-1.",
+          "seedLast": {
+            "weight": 15,
+            "reps": 12
+          }
+        },
+        {
+          "id": "tfc-fondos-entre-bancos",
+          "name": "Fondos entre bancos para tríceps (Pies en el suelo)",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Tempo: 2-0-1-0.",
+          "seedLast": {
+            "weight": 0,
+            "reps": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "gluteo-maximo-pierna-viernes",
+      "name": "Glúteo Máximo y Detalle de Pierna (Viernes)",
+      "subtitle": "Viernes · Glúteos Global, Isquios, Aductores y Gemelos",
+      "dayOfWeek": 5,
+      "exercises": [
+        {
+          "id": "gmp-frog-pumps",
+          "name": "Frog Pumps (Con mancuerna o disco en pelvis)",
+          "muscle": "Glúteos",
+          "sets": 3,
+          "repsMin": 20,
+          "repsMax": 20,
+          "targetReps": "3x20",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "Pre-exhaustación y bombeo al glúteo antes de los compuestos. Tempo: 1-0-1-1.",
+          "seedLast": {
+            "weight": 15,
+            "reps": 20
+          }
+        },
+        {
+          "id": "gmp-prensa-empuje-talon",
+          "name": "Prensa de piernas (Énfasis Isquios/Glúteos - Empuje con talón)",
+          "muscle": "Glúteos / Isquios",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 10,
+          "targetReps": "3x10",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Centra la fuerza de empuje exclusivamente en los talones. Tempo: 3-1-1-0.",
+          "seedLast": {
+            "weight": 90,
+            "reps": 10
+          }
+        },
+        {
+          "id": "gmp-abduccion-cadera-maquina",
+          "name": "Abducción de cadera en máquina (Torso inclinado)",
+          "muscle": "Glúteos",
+          "sets": 4,
+          "repsMin": 15,
+          "repsMax": 20,
+          "targetReps": "4x15-20",
+          "hasBackOff": false,
+          "restSecs": 60,
+          "notes": "Última serie: repeticiones parciales en máxima contracción (abierta) hasta quemar. Tempo: 2-0-1-1.",
+          "seedLast": {
+            "weight": 45,
+            "reps": 15
+          }
+        },
+        {
+          "id": "gmp-curl-femoral-acostada",
+          "name": "Curl femoral acostada en máquina",
+          "muscle": "Isquiotibiales",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 12,
+          "targetReps": "3x12",
+          "hasBackOff": false,
+          "restSecs": 75,
+          "notes": "Sin carga en la columna. Mantén la pelvis pegada al banco. Tempo: 3-0-1-1.",
+          "seedLast": {
+            "weight": 25,
+            "reps": 12
+          }
+        },
+        {
+          "id": "gmp-elevacion-gemelos-pie",
+          "name": "Elevación de gemelos de pie (Máquina o escalón)",
+          "muscle": "Gemelos",
+          "sets": 3,
+          "repsMin": 20,
+          "repsMax": 20,
+          "targetReps": "3x20",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "En máquina o escalón sin peso extra. Tempo: 2-1-1-1.",
+          "seedLast": {
+            "weight": 0,
+            "reps": 20
+          }
+        }
+      ]
+    }
+  ]
+}

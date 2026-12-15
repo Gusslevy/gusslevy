@@ -1,0 +1,2862 @@
+{
+  "slots": [
+    {
+      "id": "desayuno",
+      "nombre": "Desayuno",
+      "opciones": [
+        {
+          "id": "desayuno-1",
+          "etiqueta": "Opción 1",
+          "kcal": 798,
+          "grupos": [
+            {
+              "id": "crema-de-arroz",
+              "principal": {
+                "item": "Crema de arroz",
+                "cantidad": "80 g"
+              },
+              "alternativas": []
+            },
+            {
+              "id": "leche-desnatada",
+              "principal": {
+                "item": "Leche desnatada",
+                "cantidad": "250 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Mozzarella",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Yogur natural desnatado",
+                  "cantidad": "1,7 yogures"
+                },
+                {
+                  "item": "Bebida de soja sin azúcar",
+                  "cantidad": "1,1 vasos"
+                },
+                {
+                  "item": "Yogur griego natural",
+                  "cantidad": "0,8 yogures"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "1,6 unidades"
+                },
+                {
+                  "item": "Queso cottage",
+                  "cantidad": "80 g"
+                },
+                {
+                  "item": "Requesón",
+                  "cantidad": "85 g"
+                },
+                {
+                  "item": "Parmesano",
+                  "cantidad": "3,1 cucharadas"
+                }
+              ],
+              "macro": "~9 g proteína"
+            },
+            {
+              "id": "crema-de-cacahuete",
+              "principal": {
+                "item": "Crema de cacahuete",
+                "cantidad": "30 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Almendras",
+                  "cantidad": "25 almendras"
+                },
+                {
+                  "item": "Semillas de girasol",
+                  "cantidad": "30 g"
+                },
+                {
+                  "item": "Cacahuetes",
+                  "cantidad": "30 g"
+                },
+                {
+                  "item": "Pipas de girasol peladas",
+                  "cantidad": "30 g"
+                },
+                {
+                  "item": "Semillas de calabaza",
+                  "cantidad": "30 g"
+                },
+                {
+                  "item": "Semillas de lino",
+                  "cantidad": "3,5 cucharadas"
+                },
+                {
+                  "item": "Mix de frutos secos natural",
+                  "cantidad": "1 puñado"
+                },
+                {
+                  "item": "Anacardos",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Avellanas",
+                  "cantidad": "25 g"
+                },
+                {
+                  "item": "Pipas de calabaza",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Nueces",
+                  "cantidad": "5 nueces"
+                },
+                {
+                  "item": "Pistachos",
+                  "cantidad": "35 g"
+                }
+              ],
+              "macro": "~15 g grasas"
+            },
+            {
+              "id": "proteina-de-suero-polvo",
+              "principal": {
+                "item": "Proteína de suero (polvo)",
+                "cantidad": "30 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Proteína vegetal (polvo)",
+                  "cantidad": "1 cazo"
+                },
+                {
+                  "item": "Proteína whey (media de marcas)",
+                  "cantidad": "1 cazo"
+                },
+                {
+                  "item": "Proteína vegetal de guisante",
+                  "cantidad": "1 cazo"
+                },
+                {
+                  "item": "Caseína",
+                  "cantidad": "1,2 cazos"
+                },
+                {
+                  "item": "Proteína de caseína (polvo)",
+                  "cantidad": "1 cazo"
+                }
+              ],
+              "macro": "~24 g proteína"
+            },
+            {
+              "id": "manzana",
+              "principal": {
+                "item": "Manzana",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Caqui",
+                  "cantidad": "0,9 unidades"
+                },
+                {
+                  "item": "Higo",
+                  "cantidad": "2,6 higos"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,1 naranjas"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "40 g"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "155 g"
+                },
+                {
+                  "item": "Plátano",
+                  "cantidad": "0,9 plátanos"
+                },
+                {
+                  "item": "Mandarina",
+                  "cantidad": "2,1 mandarinas"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1 pera"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "150 g"
+                }
+              ],
+              "macro": "~25 g carbos"
+            }
+          ]
+        },
+        {
+          "id": "desayuno-2",
+          "etiqueta": "Opción 2",
+          "kcal": 784,
+          "grupos": [
+            {
+              "id": "avena",
+              "principal": {
+                "item": "Avena",
+                "cantidad": "60 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Harina de avena",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Tortilla de trigo (fajita)",
+                  "cantidad": "1,7 unidades"
+                },
+                {
+                  "item": "Muesli sin azúcar",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Pan de molde integral",
+                  "cantidad": "3,2 rebanadas"
+                },
+                {
+                  "item": "Tortilla de trigo (wrap)",
+                  "cantidad": "1,6 tortillas"
+                },
+                {
+                  "item": "Copos de avena Hacendado",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Quinoa (cocida)",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Picos / regañás",
+                  "cantidad": "55 g"
+                },
+                {
+                  "item": "Pan Wasa Fibra",
+                  "cantidad": "6,7 tostadas"
+                },
+                {
+                  "item": "Pan sin gluten",
+                  "cantidad": "2,1 rebanadas"
+                },
+                {
+                  "item": "Pan de molde blanco Bimbo",
+                  "cantidad": "3 rebanadas"
+                },
+                {
+                  "item": "Pasta Integral (cruda)",
+                  "cantidad": "60 g"
+                }
+              ],
+              "macro": "~36 g carbos"
+            },
+            {
+              "id": "crema-de-cacahuete",
+              "principal": {
+                "item": "Crema de cacahuete",
+                "cantidad": "15 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Almendras",
+                  "cantidad": "12,5 almendras"
+                },
+                {
+                  "item": "Semillas de girasol",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Pipas de girasol peladas",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Cacahuetes",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Crema de almendras",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Semillas de calabaza",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Pistachos",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Anacardos",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Mix de frutos secos natural",
+                  "cantidad": "0,5 puñados"
+                },
+                {
+                  "item": "Pipas de calabaza",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Semillas de lino",
+                  "cantidad": "2 cucharadas"
+                }
+              ],
+              "macro": "~8 g grasas"
+            },
+            {
+              "id": "leche-desnatada",
+              "principal": {
+                "item": "Leche desnatada",
+                "cantidad": "300 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Yogur natural desnatado",
+                  "cantidad": "2 yogures"
+                },
+                {
+                  "item": "Yogur griego natural",
+                  "cantidad": "0,9 yogures"
+                },
+                {
+                  "item": "Bebida de soja sin azúcar",
+                  "cantidad": "1,3 vasos"
+                },
+                {
+                  "item": "Mozzarella",
+                  "cantidad": "45 g"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "1,9 unidades"
+                },
+                {
+                  "item": "Queso cottage",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Requesón",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Parmesano",
+                  "cantidad": "3,8 cucharadas"
+                }
+              ],
+              "macro": "~10 g proteína"
+            },
+            {
+              "id": "manzana",
+              "principal": {
+                "item": "Manzana",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Caqui",
+                  "cantidad": "0,9 unidades"
+                },
+                {
+                  "item": "Higo",
+                  "cantidad": "2,6 higos"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,1 naranjas"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "40 g"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "155 g"
+                },
+                {
+                  "item": "Plátano",
+                  "cantidad": "0,9 plátanos"
+                },
+                {
+                  "item": "Mandarina",
+                  "cantidad": "2,1 mandarinas"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1 pera"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "150 g"
+                }
+              ],
+              "macro": "~25 g carbos"
+            },
+            {
+              "id": "pan-integral",
+              "principal": {
+                "item": "Pan integral",
+                "cantidad": "90 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Quinoa (cocida)",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Pan Wasa Fibra",
+                  "cantidad": "6,7 tostadas"
+                },
+                {
+                  "item": "Pan de molde blanco Bimbo",
+                  "cantidad": "3 rebanadas"
+                },
+                {
+                  "item": "Pan sin gluten",
+                  "cantidad": "2,1 rebanadas"
+                },
+                {
+                  "item": "Pasta Integral (cruda)",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Avena",
+                  "cantidad": "5 cucharadas"
+                },
+                {
+                  "item": "Harina de avena",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Tortilla de trigo (fajita)",
+                  "cantidad": "1,7 unidades"
+                },
+                {
+                  "item": "Pan de centeno",
+                  "cantidad": "2,7 rebanadas"
+                },
+                {
+                  "item": "Copos de avena Hacendado",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Muesli sin azúcar",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Tortilla de trigo (wrap)",
+                  "cantidad": "1,6 tortillas"
+                }
+              ],
+              "macro": "~37 g carbos"
+            },
+            {
+              "id": "pechuga-de-pavo",
+              "principal": {
+                "item": "Pechuga de pavo",
+                "cantidad": "60 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Pechuga de pollo",
+                  "cantidad": "55 g"
+                },
+                {
+                  "item": "Pavo en lonchas",
+                  "cantidad": "2,8 lonchas"
+                },
+                {
+                  "item": "Pechuga de pavo en lonchas",
+                  "cantidad": "3,3 lonchas"
+                },
+                {
+                  "item": "Solomillo de cerdo",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Jamón cocido extra",
+                  "cantidad": "2,6 lonchas"
+                },
+                {
+                  "item": "Cecina",
+                  "cantidad": "3,5 lonchas"
+                }
+              ],
+              "macro": "~13 g proteína"
+            }
+          ]
+        },
+        {
+          "id": "desayuno-3",
+          "etiqueta": "Opción 3",
+          "kcal": 797,
+          "grupos": [
+            {
+              "id": "avena",
+              "principal": {
+                "item": "Avena",
+                "cantidad": "60 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Harina de avena",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Tortilla de trigo (fajita)",
+                  "cantidad": "1,7 unidades"
+                },
+                {
+                  "item": "Muesli sin azúcar",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Pan de molde integral",
+                  "cantidad": "3,2 rebanadas"
+                },
+                {
+                  "item": "Tortilla de trigo (wrap)",
+                  "cantidad": "1,6 tortillas"
+                },
+                {
+                  "item": "Copos de avena Hacendado",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Quinoa (cocida)",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Picos / regañás",
+                  "cantidad": "55 g"
+                },
+                {
+                  "item": "Pan Wasa Fibra",
+                  "cantidad": "6,7 tostadas"
+                },
+                {
+                  "item": "Pan sin gluten",
+                  "cantidad": "2,1 rebanadas"
+                },
+                {
+                  "item": "Pan de molde blanco Bimbo",
+                  "cantidad": "3 rebanadas"
+                },
+                {
+                  "item": "Pasta integral (cruda)",
+                  "cantidad": "60 g"
+                }
+              ],
+              "macro": "~38 g carbos"
+            },
+            {
+              "id": "proteina-de-suero-polvo",
+              "principal": {
+                "item": "Proteína de suero (polvo)",
+                "cantidad": "15 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Proteína de caseína (polvo)",
+                  "cantidad": "0,5 cazos"
+                },
+                {
+                  "item": "Proteína vegetal (polvo)",
+                  "cantidad": "0,5 cazos"
+                },
+                {
+                  "item": "Proteína whey (media de marcas)",
+                  "cantidad": "0,5 cazos"
+                },
+                {
+                  "item": "Proteína vegetal de guisante",
+                  "cantidad": "0,5 cazos"
+                },
+                {
+                  "item": "Caseína",
+                  "cantidad": "0,5 cazos"
+                }
+              ],
+              "macro": "~12 g proteína"
+            },
+            {
+              "id": "yogur-griego-ligero",
+              "principal": {
+                "item": "Yogur griego ligero",
+                "cantidad": "200 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Leche desnatada",
+                  "cantidad": "1,4 vasos"
+                },
+                {
+                  "item": "Yogur natural desnatado",
+                  "cantidad": "2,3 yogures"
+                },
+                {
+                  "item": "Yogur griego natural",
+                  "cantidad": "1 yogur"
+                },
+                {
+                  "item": "Bebida de soja sin azúcar",
+                  "cantidad": "1,4 vasos"
+                },
+                {
+                  "item": "Parmesano",
+                  "cantidad": "3,8 cucharadas"
+                },
+                {
+                  "item": "Mozzarella",
+                  "cantidad": "50 g"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "2,2 unidades"
+                },
+                {
+                  "item": "Queso cottage",
+                  "cantidad": "110 g"
+                },
+                {
+                  "item": "Requesón",
+                  "cantidad": "115 g"
+                }
+              ],
+              "macro": "~12 g proteína"
+            },
+            {
+              "id": "crema-de-cacahuete",
+              "principal": {
+                "item": "Crema de cacahuete",
+                "cantidad": "15 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Almendras",
+                  "cantidad": "12,5 almendras"
+                },
+                {
+                  "item": "Semillas de girasol",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Pipas de girasol peladas",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Cacahuetes",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Crema de almendras",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Semillas de calabaza",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Pistachos",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Anacardos",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Mix de frutos secos natural",
+                  "cantidad": "0,5 puñados"
+                },
+                {
+                  "item": "Pipas de calabaza",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Semillas de lino",
+                  "cantidad": "2 cucharadas"
+                }
+              ],
+              "macro": "~8 g grasas"
+            },
+            {
+              "id": "pan-integral",
+              "principal": {
+                "item": "Pan integral",
+                "cantidad": "90 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Quinoa (cocida)",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Pan Wasa Fibra",
+                  "cantidad": "6,7 tostadas"
+                },
+                {
+                  "item": "Pan de molde blanco Bimbo",
+                  "cantidad": "3 rebanadas"
+                },
+                {
+                  "item": "Pan sin gluten",
+                  "cantidad": "2,1 rebanadas"
+                },
+                {
+                  "item": "Pasta integral (cruda)",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Avena",
+                  "cantidad": "5 cucharadas"
+                },
+                {
+                  "item": "Harina de avena",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Tortilla de trigo (fajita)",
+                  "cantidad": "1,7 unidades"
+                },
+                {
+                  "item": "Pan de centeno",
+                  "cantidad": "2,7 rebanadas"
+                },
+                {
+                  "item": "Copos de avena Hacendado",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Muesli sin azúcar",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Tortilla de trigo (wrap)",
+                  "cantidad": "1,6 tortillas"
+                }
+              ],
+              "macro": "~37 g carbos"
+            },
+            {
+              "id": "manzana",
+              "principal": {
+                "item": "Manzana",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Caqui",
+                  "cantidad": "0,9 unidades"
+                },
+                {
+                  "item": "Higo",
+                  "cantidad": "2,6 higos"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,1 naranjas"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "40 g"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "155 g"
+                },
+                {
+                  "item": "Plátano",
+                  "cantidad": "0,9 plátanos"
+                },
+                {
+                  "item": "Mandarina",
+                  "cantidad": "2,1 mandarinas"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1 pera"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "150 g"
+                }
+              ],
+              "macro": "~25 g carbos"
+            }
+          ]
+        },
+        {
+          "id": "desayuno-4",
+          "etiqueta": "Opción 4",
+          "kcal": 797,
+          "grupos": [
+            {
+              "id": "avena",
+              "principal": {
+                "item": "Avena",
+                "cantidad": "95 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Harina de avena",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Tortilla de trigo (fajita)",
+                  "cantidad": "2,6 unidades"
+                },
+                {
+                  "item": "Pan de molde integral Bimbo",
+                  "cantidad": "5,2 rebanadas"
+                },
+                {
+                  "item": "Muesli sin azúcar",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Quinoa (cruda)",
+                  "cantidad": "90 g"
+                },
+                {
+                  "item": "Copos de avena Hacendado",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Tortilla de trigo (wrap)",
+                  "cantidad": "2,6 tortillas"
+                },
+                {
+                  "item": "Picos / regañás",
+                  "cantidad": "85 g"
+                },
+                {
+                  "item": "Pan de molde blanco Bimbo",
+                  "cantidad": "4,6 rebanadas"
+                },
+                {
+                  "item": "Pan sin gluten",
+                  "cantidad": "3,4 rebanadas"
+                },
+                {
+                  "item": "Pan Wasa Fibra",
+                  "cantidad": "10,8 tostadas"
+                },
+                {
+                  "item": "Pasta integral (cruda)",
+                  "cantidad": "95 g"
+                }
+              ],
+              "macro": "~57 g carbos"
+            },
+            {
+              "id": "queso-fresco-batido-0",
+              "principal": {
+                "item": "Queso fresco batido 0%",
+                "cantidad": "400 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Yogur proteico Hacendado (+Proteínas natural)",
+                  "cantidad": "1,6 unidades"
+                },
+                {
+                  "item": "Skyr",
+                  "cantidad": "2 yogures"
+                }
+              ],
+              "macro": "~32 g proteína"
+            },
+            {
+              "id": "manzana",
+              "principal": {
+                "item": "Manzana",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Caqui",
+                  "cantidad": "0,9 unidades"
+                },
+                {
+                  "item": "Higo",
+                  "cantidad": "2,6 higos"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "175 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,1 naranjas"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "40 g"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "155 g"
+                },
+                {
+                  "item": "Plátano",
+                  "cantidad": "0,9 plátanos"
+                },
+                {
+                  "item": "Mandarina",
+                  "cantidad": "2,1 mandarinas"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1 pera"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "150 g"
+                }
+              ],
+              "macro": "~25 g carbos"
+            },
+            {
+              "id": "nueces",
+              "principal": {
+                "item": "Nueces",
+                "cantidad": "15 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Avellanas",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Mix de frutos secos natural",
+                  "cantidad": "0,7 puñados"
+                },
+                {
+                  "item": "Crema de cacahuete Hacendado",
+                  "cantidad": "1,3 cucharadas"
+                },
+                {
+                  "item": "Pipas de calabaza",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Semillas de calabaza",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Anacardos",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Pistachos",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Cacahuetes",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Pipas de girasol peladas",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Almendras",
+                  "cantidad": "16,7 almendras"
+                },
+                {
+                  "item": "Semillas de girasol",
+                  "cantidad": "20 g"
+                }
+              ],
+              "macro": "~10 g grasas"
+            },
+            {
+              "id": "miel",
+              "principal": {
+                "item": "Miel",
+                "cantidad": "15 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Vino tinto",
+                  "cantidad": "3,1 copas"
+                },
+                {
+                  "item": "Mermelada sin azúcar",
+                  "cantidad": "6 cucharadas"
+                },
+                {
+                  "item": "Mermelada light",
+                  "cantidad": "1,8 cucharadas"
+                },
+                {
+                  "item": "Cerveza",
+                  "cantidad": "1 tercio"
+                },
+                {
+                  "item": "Azúcar",
+                  "cantidad": "0,8 cucharadas"
+                },
+                {
+                  "item": "Galletas tipo María",
+                  "cantidad": "2,1 galletas"
+                }
+              ],
+              "macro": "~12 g carbos"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "almuerzo",
+      "nombre": "Almuerzo",
+      "opciones": [
+        {
+          "id": "almuerzo-1",
+          "etiqueta": "Opción 1",
+          "kcal": 808,
+          "nota": "Comida / Pre entreno",
+          "grupos": [
+            {
+              "id": "crema-de-arroz",
+              "principal": {
+                "item": "Crema de arroz",
+                "cantidad": "105 g"
+              },
+              "alternativas": []
+            },
+            {
+              "id": "proteina-de-suero-polvo",
+              "principal": {
+                "item": "Proteína de suero (polvo)",
+                "cantidad": "25 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Proteína vegetal (polvo)",
+                  "cantidad": "0,8 cazos"
+                },
+                {
+                  "item": "Proteína whey (media de marcas)",
+                  "cantidad": "0,8 cazos"
+                },
+                {
+                  "item": "Proteína vegetal de guisante",
+                  "cantidad": "0,8 cazos"
+                },
+                {
+                  "item": "Proteína de caseína (polvo)",
+                  "cantidad": "0,8 cazos"
+                },
+                {
+                  "item": "Caseína",
+                  "cantidad": "0,8 cazos"
+                }
+              ],
+              "macro": "~20 g proteína"
+            },
+            {
+              "id": "crema-de-cacahuete",
+              "principal": {
+                "item": "Crema de cacahuete",
+                "cantidad": "15 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Almendras",
+                  "cantidad": "12,5 almendras"
+                },
+                {
+                  "item": "Semillas de girasol",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Pipas de girasol peladas",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Cacahuetes",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Crema de almendras",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Semillas de calabaza",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Pistachos",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Anacardos",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Mix de frutos secos natural",
+                  "cantidad": "0,5 puñados"
+                },
+                {
+                  "item": "Pipas de calabaza",
+                  "cantidad": "15 g"
+                },
+                {
+                  "item": "Semillas de lino",
+                  "cantidad": "2 cucharadas"
+                }
+              ],
+              "macro": "~8 g grasas"
+            },
+            {
+              "id": "platano",
+              "principal": {
+                "item": "Plátano",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Higo",
+                  "cantidad": "2,9 higos"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Manzana",
+                  "cantidad": "1,1 manzanas"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "215 g"
+                },
+                {
+                  "item": "Caqui",
+                  "cantidad": "1 unidad"
+                },
+                {
+                  "item": "Pasas",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,3 naranjas"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "180 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1,1 peras"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "45 g"
+                }
+              ],
+              "macro": "~28 g carbos"
+            },
+            {
+              "id": "chocolate-negro-85",
+              "principal": {
+                "item": "Chocolate negro 85%",
+                "cantidad": "20 g"
+              },
+              "alternativas": []
+            }
+          ]
+        },
+        {
+          "id": "almuerzo-2",
+          "etiqueta": "Opción 2",
+          "kcal": 797,
+          "nota": "Comida / Pre entreno",
+          "grupos": [
+            {
+              "id": "pasta-cruda",
+              "principal": {
+                "item": "Pasta (cruda)",
+                "cantidad": "115 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Cereales Special K",
+                  "cantidad": "110 g"
+                },
+                {
+                  "item": "Pan de pueblo",
+                  "cantidad": "3,9 rebanadas"
+                },
+                {
+                  "item": "Cuscús (crudo)",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Pan de centeno",
+                  "cantidad": "5,6 rebanadas"
+                },
+                {
+                  "item": "Tortitas de maíz",
+                  "cantidad": "15 tortitas"
+                },
+                {
+                  "item": "Arroz Integral (crudo)",
+                  "cantidad": "110 g"
+                },
+                {
+                  "item": "Tortita de arroz",
+                  "cantidad": "12,5 tortitas"
+                },
+                {
+                  "item": "Harina de trigo",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Pasta integral (cruda)",
+                  "cantidad": "125 g"
+                },
+                {
+                  "item": "Pan blanco",
+                  "cantidad": "5,3 rebanadas"
+                },
+                {
+                  "item": "Cereales Corn Flakes",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Harina de maíz",
+                  "cantidad": "105 g"
+                }
+              ],
+              "macro": "~82 g carbos"
+            },
+            {
+              "id": "queso-fresco-cottage",
+              "principal": {
+                "item": "Queso fresco cottage",
+                "cantidad": "50 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Requesón",
+                  "cantidad": "55 g"
+                },
+                {
+                  "item": "Queso fresco batido 0%",
+                  "cantidad": "85 g"
+                },
+                {
+                  "item": "Queso cottage",
+                  "cantidad": "55 g"
+                },
+                {
+                  "item": "Skyr",
+                  "cantidad": "0,4 yogures"
+                },
+                {
+                  "item": "Yogur proteico Hacendado (+Proteínas natural)",
+                  "cantidad": "0,3 unidades"
+                },
+                {
+                  "item": "Bebida de soja sin azúcar",
+                  "cantidad": "0,7 vasos"
+                },
+                {
+                  "item": "Leche desnatada",
+                  "cantidad": "0,7 vasos"
+                },
+                {
+                  "item": "Yogur natural desnatado",
+                  "cantidad": "1,2 yogures"
+                }
+              ],
+              "macro": "~7 g proteína"
+            },
+            {
+              "id": "pechuga-de-pavo",
+              "principal": {
+                "item": "Pechuga de pavo",
+                "cantidad": "80 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Pechuga de pavo en lonchas",
+                  "cantidad": "4,5 lonchas"
+                },
+                {
+                  "item": "Pechuga de pollo",
+                  "cantidad": "75 g"
+                },
+                {
+                  "item": "Pavo en lonchas",
+                  "cantidad": "3,6 lonchas"
+                },
+                {
+                  "item": "Solomillo de cerdo",
+                  "cantidad": "80 g"
+                },
+                {
+                  "item": "Jamón cocido extra",
+                  "cantidad": "3,4 lonchas"
+                },
+                {
+                  "item": "Cecina",
+                  "cantidad": "4,5 lonchas"
+                }
+              ],
+              "macro": "~18 g proteína"
+            },
+            {
+              "id": "aceite-de-oliva-virgen-extra",
+              "principal": {
+                "item": "Aceite de oliva virgen extra",
+                "cantidad": "5 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Aceite de coco",
+                  "cantidad": "0,5 cucharadas"
+                },
+                {
+                  "item": "Aceite de girasol",
+                  "cantidad": "0,5 cucharadas"
+                },
+                {
+                  "item": "Mayonesa light",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceitunas",
+                  "cantidad": "8,8 aceitunas"
+                },
+                {
+                  "item": "Guacamole",
+                  "cantidad": "1,8 cucharadas"
+                },
+                {
+                  "item": "Mayonesa ligera",
+                  "cantidad": "1,3 cucharadas"
+                },
+                {
+                  "item": "Mayonesa",
+                  "cantidad": "0,3 cucharadas"
+                }
+              ],
+              "macro": "~5 g grasas"
+            },
+            {
+              "id": "aguacate",
+              "principal": {
+                "item": "Aguacate",
+                "cantidad": "60 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Guacamole",
+                  "cantidad": "3,3 cucharadas"
+                },
+                {
+                  "item": "Mayonesa ligera",
+                  "cantidad": "2,3 cucharadas"
+                },
+                {
+                  "item": "Aceitunas",
+                  "cantidad": "16,3 aceitunas"
+                },
+                {
+                  "item": "Tahini",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceite de coco",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceite de girasol",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceite de oliva virgen extra",
+                  "cantidad": "1 cucharada"
+                }
+              ],
+              "macro": "~9 g grasas"
+            },
+            {
+              "id": "platano",
+              "principal": {
+                "item": "Plátano",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Higo",
+                  "cantidad": "2,9 higos"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Manzana",
+                  "cantidad": "1,1 manzanas"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "215 g"
+                },
+                {
+                  "item": "Caqui",
+                  "cantidad": "1 unidad"
+                },
+                {
+                  "item": "Pasas",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,3 naranjas"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "180 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1,1 peras"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "45 g"
+                }
+              ],
+              "macro": "~28 g carbos"
+            }
+          ]
+        },
+        {
+          "id": "almuerzo-3",
+          "etiqueta": "Opción 3",
+          "kcal": 799,
+          "nota": "Comida / Pre entreno",
+          "grupos": [
+            {
+              "id": "gnocchis-de-patata",
+              "principal": {
+                "item": "Gnocchis de patata",
+                "cantidad": "210 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Patata",
+                  "cantidad": "3,1 patatas"
+                },
+                {
+                  "item": "Boniato",
+                  "cantidad": "3,1 boniatos"
+                },
+                {
+                  "item": "Yuca",
+                  "cantidad": "215 g"
+                }
+              ],
+              "macro": "~79 g carbos"
+            },
+            {
+              "id": "brocoli",
+              "principal": {
+                "item": "Brócoli",
+                "cantidad": "150 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Coliflor",
+                  "cantidad": "210 g"
+                },
+                {
+                  "item": "Acelgas",
+                  "cantidad": "260 g"
+                },
+                {
+                  "item": "Calabacín",
+                  "cantidad": "1,7 calabacines"
+                },
+                {
+                  "item": "Espárragos",
+                  "cantidad": "255 g"
+                },
+                {
+                  "item": "Lechuga",
+                  "cantidad": "350 g"
+                },
+                {
+                  "item": "Menestra de verduras congelada",
+                  "cantidad": "200 g"
+                },
+                {
+                  "item": "Tomate triturado",
+                  "cantidad": "270 g"
+                },
+                {
+                  "item": "Alcachofa",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Judías verdes",
+                  "cantidad": "160 g"
+                },
+                {
+                  "item": "Puerro",
+                  "cantidad": "150 g"
+                },
+                {
+                  "item": "Pimiento",
+                  "cantidad": "1,2 pimientos"
+                },
+                {
+                  "item": "Remolacha cocida",
+                  "cantidad": "140 g"
+                }
+              ],
+              "macro": "~11 g carbos"
+            },
+            {
+              "id": "queso-rallado",
+              "principal": {
+                "item": "Queso rallado",
+                "cantidad": "30 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Queso fresco tipo Burgos",
+                  "cantidad": "65 g"
+                },
+                {
+                  "item": "Leche semidesnatada",
+                  "cantidad": "0,9 vasos"
+                },
+                {
+                  "item": "Queso semicurado",
+                  "cantidad": "1,5 lonchas"
+                },
+                {
+                  "item": "Yogur natural Hacendado",
+                  "cantidad": "1,5 unidades"
+                },
+                {
+                  "item": "Queso mozzarella",
+                  "cantidad": "40 g"
+                },
+                {
+                  "item": "Cuajada",
+                  "cantidad": "1,2 unidades"
+                },
+                {
+                  "item": "Kéfir natural",
+                  "cantidad": "0,9 vasos"
+                },
+                {
+                  "item": "Queso de untar light",
+                  "cantidad": "5 cucharadas"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "1,6 unidades"
+                },
+                {
+                  "item": "Queso curado",
+                  "cantidad": "30 g"
+                }
+              ],
+              "macro": "~8 g proteína"
+            },
+            {
+              "id": "merluza",
+              "principal": {
+                "item": "Merluza",
+                "cantidad": "100 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Pulpo",
+                  "cantidad": "105 g"
+                },
+                {
+                  "item": "Lenguado",
+                  "cantidad": "105 g"
+                },
+                {
+                  "item": "Calamar",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Rape",
+                  "cantidad": "120 g"
+                },
+                {
+                  "item": "Gambas",
+                  "cantidad": "90 g"
+                },
+                {
+                  "item": "Mejillones al natural (lata)",
+                  "cantidad": "1,4 latas"
+                },
+                {
+                  "item": "Atún al natural (lata)",
+                  "cantidad": "1,4 latas"
+                },
+                {
+                  "item": "Langostinos cocidos",
+                  "cantidad": "85 g"
+                },
+                {
+                  "item": "Lubina",
+                  "cantidad": "80 g"
+                },
+                {
+                  "item": "Bacalao fresco",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Trucha",
+                  "cantidad": "85 g"
+                },
+                {
+                  "item": "Atún fresco",
+                  "cantidad": "70 g"
+                }
+              ],
+              "macro": "~17 g proteína"
+            },
+            {
+              "id": "aceite-de-oliva-virgen-extra",
+              "principal": {
+                "item": "Aceite de oliva virgen extra",
+                "cantidad": "7 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Aceitunas",
+                  "cantidad": "11,3 aceitunas"
+                },
+                {
+                  "item": "Mayonesa ligera",
+                  "cantidad": "1,7 cucharadas"
+                },
+                {
+                  "item": "Mayonesa",
+                  "cantidad": "0,7 cucharadas"
+                },
+                {
+                  "item": "Guacamole",
+                  "cantidad": "2,3 cucharadas"
+                },
+                {
+                  "item": "Mayonesa light",
+                  "cantidad": "1,7 cucharadas"
+                }
+              ],
+              "macro": "~7 g grasas"
+            },
+            {
+              "id": "platano",
+              "principal": {
+                "item": "Plátano",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Higo",
+                  "cantidad": "2,9 higos"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Manzana",
+                  "cantidad": "1,1 manzanas"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "215 g"
+                },
+                {
+                  "item": "Caqui",
+                  "cantidad": "1 unidad"
+                },
+                {
+                  "item": "Pasas",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,3 naranjas"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "180 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1,1 peras"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "45 g"
+                }
+              ],
+              "macro": "~28 g carbos"
+            }
+          ]
+        },
+        {
+          "id": "almuerzo-4",
+          "etiqueta": "Opción 4",
+          "kcal": 818,
+          "nota": "Comida / Pre entreno",
+          "grupos": [
+            {
+              "id": "arroz-blanco-crudo",
+              "principal": {
+                "item": "Arroz blanco (crudo)",
+                "cantidad": "100 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Obleas de arroz para sushi",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Harina de maíz",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Fideos de arroz (crudos)",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Cereales de maíz sin azúcar",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Harina de trigo",
+                  "cantidad": "105 g"
+                },
+                {
+                  "item": "Cereales Corn Flakes",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Arroz integral (crudo)",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Tortitas de maíz",
+                  "cantidad": "13,6 tortitas"
+                },
+                {
+                  "item": "Tortita de arroz",
+                  "cantidad": "11,9 tortitas"
+                },
+                {
+                  "item": "Cuscús (crudo)",
+                  "cantidad": "105 g"
+                },
+                {
+                  "item": "Pasta (cruda)",
+                  "cantidad": "105 g"
+                },
+                {
+                  "item": "Pan de pueblo",
+                  "cantidad": "3,6 rebanadas"
+                }
+              ],
+              "macro": "~78 g carbos"
+            },
+            {
+              "id": "brocoli",
+              "principal": {
+                "item": "Brócoli",
+                "cantidad": "150 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Coliflor",
+                  "cantidad": "210 g"
+                },
+                {
+                  "item": "Acelgas",
+                  "cantidad": "260 g"
+                },
+                {
+                  "item": "Calabacín",
+                  "cantidad": "1,7 calabacines"
+                },
+                {
+                  "item": "Espárragos",
+                  "cantidad": "255 g"
+                },
+                {
+                  "item": "Lechuga",
+                  "cantidad": "350 g"
+                },
+                {
+                  "item": "Menestra de verduras congelada",
+                  "cantidad": "200 g"
+                },
+                {
+                  "item": "Tomate triturado",
+                  "cantidad": "270 g"
+                },
+                {
+                  "item": "Alcachofa",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Judías verdes",
+                  "cantidad": "160 g"
+                },
+                {
+                  "item": "Puerro",
+                  "cantidad": "150 g"
+                },
+                {
+                  "item": "Pimiento",
+                  "cantidad": "1,2 pimientos"
+                },
+                {
+                  "item": "Remolacha cocida",
+                  "cantidad": "140 g"
+                }
+              ],
+              "macro": "~11 g carbos"
+            },
+            {
+              "id": "aguacate",
+              "principal": {
+                "item": "Aguacate",
+                "cantidad": "50 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Tahini",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Guacamole",
+                  "cantidad": "2,8 cucharadas"
+                },
+                {
+                  "item": "Mayonesa ligera",
+                  "cantidad": "2 cucharadas"
+                },
+                {
+                  "item": "Aceitunas",
+                  "cantidad": "13,8 aceitunas"
+                },
+                {
+                  "item": "Mayonesa light",
+                  "cantidad": "1,7 cucharadas"
+                },
+                {
+                  "item": "Aceite de coco",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceite de girasol",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceite de oliva virgen extra",
+                  "cantidad": "1 cucharada"
+                }
+              ],
+              "macro": "~8 g grasas"
+            },
+            {
+              "id": "aceite-de-oliva-virgen-extra",
+              "principal": {
+                "item": "Aceite de oliva virgen extra",
+                "cantidad": "5 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Aceite de coco",
+                  "cantidad": "0,5 cucharadas"
+                },
+                {
+                  "item": "Aceite de girasol",
+                  "cantidad": "0,5 cucharadas"
+                },
+                {
+                  "item": "Mayonesa light",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceitunas",
+                  "cantidad": "8,8 aceitunas"
+                },
+                {
+                  "item": "Guacamole",
+                  "cantidad": "1,8 cucharadas"
+                },
+                {
+                  "item": "Mayonesa ligera",
+                  "cantidad": "1,3 cucharadas"
+                },
+                {
+                  "item": "Mayonesa",
+                  "cantidad": "0,3 cucharadas"
+                }
+              ],
+              "macro": "~5 g grasas"
+            },
+            {
+              "id": "carne-picada-ternera-5",
+              "principal": {
+                "item": "Carne picada de ternera 5%",
+                "cantidad": "120 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Carne picada de vacuno 5% grasa",
+                  "cantidad": "120 g"
+                },
+                {
+                  "item": "Conejo",
+                  "cantidad": "120 g"
+                },
+                {
+                  "item": "Ternera magra",
+                  "cantidad": "120 g"
+                },
+                {
+                  "item": "Lomo embuchado",
+                  "cantidad": "7 lonchas"
+                },
+                {
+                  "item": "Lomo de cerdo",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Jamón cocido extra",
+                  "cantidad": "5,4 lonchas"
+                },
+                {
+                  "item": "Solomillo de ternera",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Cecina",
+                  "cantidad": "6,5 lonchas"
+                },
+                {
+                  "item": "Pavo en lonchas",
+                  "cantidad": "5,8 lonchas"
+                },
+                {
+                  "item": "Solomillo de cerdo",
+                  "cantidad": "130 g"
+                },
+                {
+                  "item": "Pechuga de pollo",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Pechuga de pavo en lonchas",
+                  "cantidad": "7 lonchas"
+                }
+              ],
+              "macro": "~25 g proteína"
+            },
+            {
+              "id": "platano",
+              "principal": {
+                "item": "Plátano",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Higo",
+                  "cantidad": "2,9 higos"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Manzana",
+                  "cantidad": "1,1 manzanas"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "215 g"
+                },
+                {
+                  "item": "Caqui",
+                  "cantidad": "1 unidad"
+                },
+                {
+                  "item": "Pasas",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,3 naranjas"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "180 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1,1 peras"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "45 g"
+                }
+              ],
+              "macro": "~28 g carbos"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cena",
+      "nombre": "Cena",
+      "opciones": [
+        {
+          "id": "cena-1",
+          "etiqueta": "Opción 1",
+          "kcal": 866,
+          "nota": "Cena / Post entreno",
+          "grupos": [
+            {
+              "id": "pasta-cruda",
+              "principal": {
+                "item": "Pasta (cruda)",
+                "cantidad": "135 g"
+              },
+              "alternativas": []
+            },
+            {
+              "id": "espinacas",
+              "principal": {
+                "item": "Espinacas",
+                "cantidad": "150 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Champiñones",
+                  "cantidad": "160 g"
+                },
+                {
+                  "item": "Setas",
+                  "cantidad": "155 g"
+                },
+                {
+                  "item": "Espárragos verdes",
+                  "cantidad": "255 g"
+                },
+                {
+                  "item": "Col rizada (kale)",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Canónigos / rúcula",
+                  "cantidad": "150 g"
+                },
+                {
+                  "item": "Menestra de verduras congelada",
+                  "cantidad": "115 g"
+                },
+                {
+                  "item": "Gazpacho Hacendado",
+                  "cantidad": "0,7 vasos"
+                },
+                {
+                  "item": "Calabacín",
+                  "cantidad": "1 calabacín"
+                },
+                {
+                  "item": "Lechuga",
+                  "cantidad": "200 g"
+                },
+                {
+                  "item": "Espárragos",
+                  "cantidad": "145 g"
+                },
+                {
+                  "item": "Acelgas",
+                  "cantidad": "145 g"
+                },
+                {
+                  "item": "Coliflor",
+                  "cantidad": "115 g"
+                }
+              ],
+              "macro": "~5 g carbos"
+            },
+            {
+              "id": "solomillo-de-cerdo",
+              "principal": {
+                "item": "Solomillo de cerdo",
+                "cantidad": "80 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Pavo en lonchas",
+                  "cantidad": "3,6 lonchas"
+                },
+                {
+                  "item": "Cecina",
+                  "cantidad": "4 lonchas"
+                },
+                {
+                  "item": "Pechuga de pavo en lonchas",
+                  "cantidad": "4,3 lonchas"
+                },
+                {
+                  "item": "Pechuga de pollo",
+                  "cantidad": "70 g"
+                },
+                {
+                  "item": "Jamón cocido extra",
+                  "cantidad": "3,2 lonchas"
+                },
+                {
+                  "item": "Carne picada de ternera 5%",
+                  "cantidad": "70 g"
+                },
+                {
+                  "item": "Carne picada de vacuno 5% grasa",
+                  "cantidad": "70 g"
+                },
+                {
+                  "item": "Conejo",
+                  "cantidad": "70 g"
+                },
+                {
+                  "item": "Ternera magra",
+                  "cantidad": "70 g"
+                },
+                {
+                  "item": "Pechuga de pavo",
+                  "cantidad": "75 g"
+                },
+                {
+                  "item": "Lomo de cerdo",
+                  "cantidad": "70 g"
+                },
+                {
+                  "item": "Lomo embuchado",
+                  "cantidad": "4 lonchas"
+                }
+              ],
+              "macro": "~16 g proteína"
+            },
+            {
+              "id": "queso-rallado",
+              "principal": {
+                "item": "Queso rallado",
+                "cantidad": "30 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Queso fresco tipo Burgos",
+                  "cantidad": "65 g"
+                },
+                {
+                  "item": "Leche semidesnatada",
+                  "cantidad": "0,9 vasos"
+                },
+                {
+                  "item": "Queso semicurado",
+                  "cantidad": "1,5 lonchas"
+                },
+                {
+                  "item": "Yogur natural Hacendado",
+                  "cantidad": "1,5 unidades"
+                },
+                {
+                  "item": "Queso mozzarella",
+                  "cantidad": "40 g"
+                },
+                {
+                  "item": "Cuajada",
+                  "cantidad": "1,2 unidades"
+                },
+                {
+                  "item": "Kéfir natural",
+                  "cantidad": "0,9 vasos"
+                },
+                {
+                  "item": "Queso de untar light",
+                  "cantidad": "5 cucharadas"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "1,6 unidades"
+                },
+                {
+                  "item": "Queso curado",
+                  "cantidad": "30 g"
+                }
+              ],
+              "macro": "~8 g proteína"
+            },
+            {
+              "id": "aceite-de-oliva-virgen-extra",
+              "principal": {
+                "item": "Aceite de oliva virgen extra",
+                "cantidad": "5 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Aceite de coco",
+                  "cantidad": "0,5 cucharadas"
+                },
+                {
+                  "item": "Aceite de girasol",
+                  "cantidad": "0,5 cucharadas"
+                },
+                {
+                  "item": "Mayonesa light",
+                  "cantidad": "1 cucharada"
+                },
+                {
+                  "item": "Aceitunas",
+                  "cantidad": "8,8 aceitunas"
+                },
+                {
+                  "item": "Guacamole",
+                  "cantidad": "1,8 cucharadas"
+                },
+                {
+                  "item": "Mayonesa ligera",
+                  "cantidad": "1,3 cucharadas"
+                },
+                {
+                  "item": "Mayonesa",
+                  "cantidad": "0,3 cucharadas"
+                }
+              ],
+              "macro": "~5 g grasas"
+            },
+            {
+              "id": "platano",
+              "principal": {
+                "item": "Plátano",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Higo",
+                  "cantidad": "2,9 higos"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Manzana",
+                  "cantidad": "1,1 manzanas"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "215 g"
+                },
+                {
+                  "item": "Caqui",
+                  "cantidad": "1 unidad"
+                },
+                {
+                  "item": "Pasas",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,3 naranjas"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "180 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1,1 peras"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "45 g"
+                }
+              ],
+              "macro": "~28 g carbos"
+            }
+          ]
+        },
+        {
+          "id": "cena-2",
+          "etiqueta": "Opción 2",
+          "kcal": 891,
+          "nota": "Cena / Post entreno",
+          "grupos": [
+            {
+              "id": "gnocchis-de-patata",
+              "principal": {
+                "item": "Gnocchis de patata",
+                "cantidad": "220 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Patata",
+                  "cantidad": "3,3 patatas"
+                },
+                {
+                  "item": "Boniato",
+                  "cantidad": "3,2 boniatos"
+                },
+                {
+                  "item": "Yuca",
+                  "cantidad": "225 g"
+                }
+              ],
+              "macro": "~83 g carbos"
+            },
+            {
+              "id": "brocoli",
+              "principal": {
+                "item": "Brócoli",
+                "cantidad": "150 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Coliflor",
+                  "cantidad": "210 g"
+                },
+                {
+                  "item": "Acelgas",
+                  "cantidad": "260 g"
+                },
+                {
+                  "item": "Calabacín",
+                  "cantidad": "1,7 calabacines"
+                },
+                {
+                  "item": "Espárragos",
+                  "cantidad": "255 g"
+                },
+                {
+                  "item": "Lechuga",
+                  "cantidad": "350 g"
+                },
+                {
+                  "item": "Menestra de verduras congelada",
+                  "cantidad": "200 g"
+                },
+                {
+                  "item": "Tomate triturado",
+                  "cantidad": "270 g"
+                },
+                {
+                  "item": "Alcachofa",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Judías verdes",
+                  "cantidad": "160 g"
+                },
+                {
+                  "item": "Puerro",
+                  "cantidad": "150 g"
+                },
+                {
+                  "item": "Pimiento",
+                  "cantidad": "1,2 pimientos"
+                },
+                {
+                  "item": "Remolacha cocida",
+                  "cantidad": "140 g"
+                }
+              ],
+              "macro": "~11 g carbos"
+            },
+            {
+              "id": "salmon",
+              "principal": {
+                "item": "Salmón",
+                "cantidad": "100 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Surimi (palitos)",
+                  "cantidad": "11,8 palitos"
+                },
+                {
+                  "item": "Caballa",
+                  "cantidad": "100 g"
+                },
+                {
+                  "item": "Sardinas en lata",
+                  "cantidad": "1,6 latas"
+                },
+                {
+                  "item": "Sardinas en aceite (lata, escurridas)",
+                  "cantidad": "1,5 latas"
+                },
+                {
+                  "item": "Salmón ahumado",
+                  "cantidad": "4,8 lonchas"
+                }
+              ],
+              "macro": "~20 g proteína"
+            },
+            {
+              "id": "yogur-griego-ligero",
+              "principal": {
+                "item": "Yogur griego ligero",
+                "cantidad": "220 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Leche desnatada",
+                  "cantidad": "1,5 vasos"
+                },
+                {
+                  "item": "Yogur natural desnatado",
+                  "cantidad": "2,6 yogures"
+                },
+                {
+                  "item": "Yogur griego natural",
+                  "cantidad": "1,1 yogures"
+                },
+                {
+                  "item": "Bebida de soja sin azúcar",
+                  "cantidad": "1,6 vasos"
+                },
+                {
+                  "item": "Parmesano",
+                  "cantidad": "4,4 cucharadas"
+                },
+                {
+                  "item": "Mozzarella",
+                  "cantidad": "55 g"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "2,4 unidades"
+                },
+                {
+                  "item": "Queso cottage",
+                  "cantidad": "120 g"
+                },
+                {
+                  "item": "Requesón",
+                  "cantidad": "125 g"
+                }
+              ],
+              "macro": "~13 g proteína"
+            },
+            {
+              "id": "platano",
+              "principal": {
+                "item": "Plátano",
+                "cantidad": "1 ud"
+              },
+              "alternativas": [
+                {
+                  "item": "Higo",
+                  "cantidad": "2,9 higos"
+                },
+                {
+                  "item": "Uva",
+                  "cantidad": "165 g"
+                },
+                {
+                  "item": "Manzana",
+                  "cantidad": "1,1 manzanas"
+                },
+                {
+                  "item": "Piña",
+                  "cantidad": "215 g"
+                },
+                {
+                  "item": "Caqui",
+                  "cantidad": "1 unidad"
+                },
+                {
+                  "item": "Pasas",
+                  "cantidad": "35 g"
+                },
+                {
+                  "item": "Naranja",
+                  "cantidad": "1,3 naranjas"
+                },
+                {
+                  "item": "Cerezas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Arándanos",
+                  "cantidad": "195 g"
+                },
+                {
+                  "item": "Mango",
+                  "cantidad": "180 g"
+                },
+                {
+                  "item": "Pera",
+                  "cantidad": "1,1 peras"
+                },
+                {
+                  "item": "Orejones de albaricoque",
+                  "cantidad": "45 g"
+                }
+              ],
+              "macro": "~28 g carbos"
+            }
+          ]
+        },
+        {
+          "id": "cena-3",
+          "etiqueta": "Opción 3",
+          "kcal": 885,
+          "nota": "Cena / Post entreno",
+          "grupos": [
+            {
+              "id": "garbanzos-cocidos",
+              "principal": {
+                "item": "Garbanzos cocidos",
+                "cantidad": "200 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Garbanzos de bote",
+                  "cantidad": "120 g"
+                },
+                {
+                  "item": "Habas",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Lentejas cocidas",
+                  "cantidad": "130 g"
+                }
+              ],
+              "macro": "~19 g carbos"
+            },
+            {
+              "id": "patata",
+              "principal": {
+                "item": "Patata",
+                "cantidad": "420 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Boniato",
+                  "cantidad": "2,8 boniatos"
+                },
+                {
+                  "item": "Yuca",
+                  "cantidad": "195 g"
+                }
+              ],
+              "macro": "~71 g carbos"
+            },
+            {
+              "id": "zanahoria",
+              "principal": {
+                "item": "Zanahoria",
+                "cantidad": "200 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Cebolla",
+                  "cantidad": "1,5 unidades"
+                },
+                {
+                  "item": "Calabaza",
+                  "cantidad": "280 g"
+                },
+                {
+                  "item": "Ajo",
+                  "cantidad": "15 dientes"
+                },
+                {
+                  "item": "Berenjena",
+                  "cantidad": "1,3 unidades"
+                },
+                {
+                  "item": "Col",
+                  "cantidad": "320 g"
+                },
+                {
+                  "item": "Pepino",
+                  "cantidad": "530 g"
+                },
+                {
+                  "item": "Judías verdes",
+                  "cantidad": "270 g"
+                },
+                {
+                  "item": "Pimiento",
+                  "cantidad": "2,1 pimientos"
+                },
+                {
+                  "item": "Puerro",
+                  "cantidad": "250 g"
+                },
+                {
+                  "item": "Remolacha cocida",
+                  "cantidad": "240 g"
+                },
+                {
+                  "item": "Alcachofa",
+                  "cantidad": "170 g"
+                },
+                {
+                  "item": "Tomate",
+                  "cantidad": "4 unidades"
+                }
+              ],
+              "macro": "~20 g carbos"
+            },
+            {
+              "id": "pechuga-de-pollo",
+              "principal": {
+                "item": "Pechuga de pollo",
+                "cantidad": "60 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Pavo en lonchas",
+                  "cantidad": "3 lonchas"
+                },
+                {
+                  "item": "Pechuga de pavo",
+                  "cantidad": "65 g"
+                },
+                {
+                  "item": "Cecina",
+                  "cantidad": "3,5 lonchas"
+                },
+                {
+                  "item": "Solomillo de cerdo",
+                  "cantidad": "65 g"
+                },
+                {
+                  "item": "Jamón cocido extra",
+                  "cantidad": "2,8 lonchas"
+                },
+                {
+                  "item": "Lomo embuchado",
+                  "cantidad": "3,5 lonchas"
+                },
+                {
+                  "item": "Carne picada de ternera 5%",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Conejo",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Ternera magra",
+                  "cantidad": "60 g"
+                },
+                {
+                  "item": "Lomo de cerdo",
+                  "cantidad": "60 g"
+                }
+              ],
+              "macro": "~14 g proteína"
+            },
+            {
+              "id": "nueces",
+              "principal": {
+                "item": "Nueces",
+                "cantidad": "20 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Mix de frutos secos natural",
+                  "cantidad": "0,8 puñados"
+                },
+                {
+                  "item": "Semillas de girasol",
+                  "cantidad": "25 g"
+                },
+                {
+                  "item": "Avellanas",
+                  "cantidad": "20 g"
+                },
+                {
+                  "item": "Crema de cacahuete",
+                  "cantidad": "1,7 cucharadas"
+                },
+                {
+                  "item": "Almendras",
+                  "cantidad": "20,8 almendras"
+                },
+                {
+                  "item": "Semillas de calabaza",
+                  "cantidad": "25 g"
+                },
+                {
+                  "item": "Crema de almendras",
+                  "cantidad": "1,7 cucharadas"
+                }
+              ],
+              "macro": "~13 g grasas"
+            },
+            {
+              "id": "yogur-natural-desnatado",
+              "principal": {
+                "item": "Yogur natural desnatado",
+                "cantidad": "250 g"
+              },
+              "alternativas": [
+                {
+                  "item": "Leche desnatada",
+                  "cantidad": "1,2 vasos"
+                },
+                {
+                  "item": "Bebida de soja sin azúcar",
+                  "cantidad": "1,2 vasos"
+                },
+                {
+                  "item": "Yogur griego natural",
+                  "cantidad": "0,9 yogures"
+                },
+                {
+                  "item": "Queso cottage",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Mozzarella",
+                  "cantidad": "45 g"
+                },
+                {
+                  "item": "Parmesano",
+                  "cantidad": "3,1 cucharadas"
+                },
+                {
+                  "item": "Yogur de soja natural",
+                  "cantidad": "1,9 unidades"
+                },
+                {
+                  "item": "Requesón",
+                  "cantidad": "95 g"
+                },
+                {
+                  "item": "Queso fresco tipo Burgos",
+                  "cantidad": "75 g"
+                }
+              ],
+              "macro": "~10 g proteína"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
