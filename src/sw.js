@@ -1,5 +1,5 @@
 /* Gus Fitness — Service Worker (Network-first for app code to guarantee instant updates, cache fallback for offline) */
-const CACHE_NAME = "gus-fitness-v13";
+const CACHE_NAME = "gus-fitness-v14";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -8,8 +8,8 @@ const STATIC_ASSETS = [
   "/dieta.json",
   "/routines.json",
   "/manifest.json",
-  "/icon-192.png",
-  "/icon-512.png",
+  "/gusfitness-192.png",
+  "/gusfitness-512.png",
 ];
 
 /* Install: pre-cache all static assets and take control immediately */
