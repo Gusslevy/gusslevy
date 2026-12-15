@@ -1,5 +1,5 @@
 /* Gus Fitness — Service Worker (Network-first for app code to guarantee instant updates, cache fallback for offline) */
-const CACHE_NAME = "gus-fitness-v12";
+const CACHE_NAME = "gus-fitness-v13";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
