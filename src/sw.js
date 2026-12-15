@@ -1,5 +1,5 @@
 /* Gus Fitness — Service Worker (Network-first for app code to guarantee instant updates, cache fallback for offline) */
-const CACHE_NAME = "gus-fitness-v11";
+const CACHE_NAME = "gus-fitness-v12";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -34,7 +34,7 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-/* Fetch: Network-first for HTML, JS and CSS so changes reflect immediately; Cache-first for icons and JSON */
+/* Fetch: Network-first for HTML, JS, CSS and JSON so changes reflect immediately; Cache-first for icons */
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
@@ -45,7 +45,8 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/" ||
     url.pathname.endsWith(".html") ||
     url.pathname.endsWith(".js") ||
-    url.pathname.endsWith(".css");
+    url.pathname.endsWith(".css") ||
+    url.pathname.endsWith(".json");
 
   if (isCode) {
     // Network first for code
@@ -69,7 +70,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for images, icons, and json
+  // Cache-first for images and icons
   const cleanUrl = url.origin + url.pathname;
   event.respondWith(
     caches.match(cleanUrl).then((cached) => {

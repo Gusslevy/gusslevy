@@ -2351,7 +2351,7 @@
 
     for (const [exId, data] of Object.entries(sess.exercises || {})) {
       const completed = (data.sets || []).filter(
-        (s) => s.done && s.weight != null && s.reps != null
+        (s) => s.done && s.weight != null && s.reps != null && s.type !== "warmup"
       );
       if (completed.length === 0) continue;
       exercisesTouched += 1;
@@ -2427,7 +2427,10 @@
     for (const [exId, data] of Object.entries(sess.exercises)) {
       const completed = data.sets.filter((s) => s.done && s.weight != null && s.reps != null);
       if (completed.length === 0) continue;
-      const lastSet = completed[completed.length - 1];
+      const working = completed.filter((s) => s.type !== "warmup");
+      const lastSet = (working.length ? working : completed).reduce((best, s) =>
+        Number(s.weight) > Number(best.weight) ? s : best
+      );
       store.lastByExercise[exId] = {
         weight: lastSet.weight,
         reps: lastSet.reps,
@@ -2513,9 +2516,10 @@
   function sessionProgress(sess, routine) {
     let done = 0;
     let total = 0;
-    for (const ex of routine.exercises) {
-      total += ex.sets;
+    const exList = sess.exerciseList || routine.exercises;
+    for (const ex of exList) {
       const data = sess.exercises[ex.id];
+      total += data ? data.sets.length : ex.sets;
       if (data) done += data.sets.filter((s) => s.done).length;
     }
     return { done, total };
@@ -2912,7 +2916,7 @@
           <div class="card-icon">📈</div>
           <div class="card-body">
             <h3>Revisión</h3>
-            <p>${store.history.length} sesión${store.history.length === 1 ? "" : "es"} guardada${store.history.length === 1 ? "" : "s"}</p>
+            <p>${store.history.length} ${store.history.length === 1 ? "sesión" : "sesiones"} guardada${store.history.length === 1 ? "" : "s"}</p>
           </div>
           <span class="chevron">›</span>
         </div>
