@@ -1,11 +1,12 @@
 /* Gus Fitness — Service Worker (Network-first for app code to guarantee instant updates, cache fallback for offline) */
-const CACHE_NAME = "gus-fitness-v14";
+const CACHE_NAME = "gus-fitness-v15";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
   "/app.js",
   "/styles.css",
   "/dieta.json",
+  "/alimentos.json",
   "/routines.json",
   "/manifest.json",
   "/gusfitness-192.png",

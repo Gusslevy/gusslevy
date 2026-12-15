@@ -1,0 +1,416 @@
+{
+  "titulo": "Biblioteca de Alimentos y Equivalencias Nutricionales",
+  "descripcion": "Guía de referencia para la planificación nutricional, clasificando los alimentos según su macronutriente predominante y detallando sus aportes promedio por porción estándar.",
+  "categorias": [
+    {
+      "id": "proteinas-magras-y-de-alto-valor-biologico",
+      "nombre": "Proteínas Magras y de Alto Valor Biológico",
+      "descripcion": "Alimentos cuya función principal es la síntesis y reparación de tejidos. Se caracterizan por un bajo aporte de grasas saturadas.",
+      "alimentos": [
+        {
+          "id": "pechuga-de-pollo-sin-piel-cruda",
+          "nombre": "Pechuga de pollo (sin piel, cruda)",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 120.0,
+          "proteinas": 22.5,
+          "carbohidratos": 0.0,
+          "grasas": 2.6
+        },
+        {
+          "id": "pechuga-de-pavo",
+          "nombre": "Pechuga de pavo",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 115.0,
+          "proteinas": 24.0,
+          "carbohidratos": 0.0,
+          "grasas": 1.5
+        },
+        {
+          "id": "clara-de-huevo",
+          "nombre": "Clara de huevo",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g (~3 claras)",
+          "kcal": 52.0,
+          "proteinas": 11.0,
+          "carbohidratos": 0.7,
+          "grasas": 0.2
+        },
+        {
+          "id": "huevo-entero-tamano-l",
+          "nombre": "Huevo entero (tamaño L)",
+          "porcion": 1.0,
+          "unidad": "g",
+          "porcionTexto": "1 unidad (60 g)",
+          "kcal": 85.0,
+          "proteinas": 7.5,
+          "carbohidratos": 0.6,
+          "grasas": 6.0
+        },
+        {
+          "id": "merluza-pescado-blanco",
+          "nombre": "Merluza / Pescado blanco",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 85.0,
+          "proteinas": 18.0,
+          "carbohidratos": 0.0,
+          "grasas": 1.2
+        },
+        {
+          "id": "atun-al-natural-escurrido",
+          "nombre": "Atún al natural (escurrido)",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 110.0,
+          "proteinas": 25.0,
+          "carbohidratos": 0.0,
+          "grasas": 0.8
+        },
+        {
+          "id": "lomo-embuchado",
+          "nombre": "Lomo embuchado",
+          "porcion": 50.0,
+          "unidad": "g",
+          "porcionTexto": "50 g",
+          "kcal": 110.0,
+          "proteinas": 19.0,
+          "carbohidratos": 0.5,
+          "grasas": 3.5
+        },
+        {
+          "id": "queso-fresco-batido-0",
+          "nombre": "Queso fresco batido 0%",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 46.0,
+          "proteinas": 8.0,
+          "carbohidratos": 3.5,
+          "grasas": 0.1
+        },
+        {
+          "id": "tofu-firme",
+          "nombre": "Tofu firme",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 120.0,
+          "proteinas": 12.0,
+          "carbohidratos": 2.0,
+          "grasas": 7.0
+        }
+      ]
+    },
+    {
+      "id": "carbohidratos-complejos-y-almidones",
+      "nombre": "Carbohidratos Complejos y Almidones",
+      "descripcion": "Fuente principal de energía sostenida, fibra dietética y micronutrientes del grupo B. *(Nota: Los pesos de cereales y legumbres se expresan en crudo).*",
+      "alimentos": [
+        {
+          "id": "avena-en-copos",
+          "nombre": "Avena en copos",
+          "porcion": 50.0,
+          "unidad": "g",
+          "porcionTexto": "50 g",
+          "kcal": 185.0,
+          "proteinas": 6.5,
+          "carbohidratos": 30.0,
+          "grasas": 3.5
+        },
+        {
+          "id": "arroz-blanco-o-integral",
+          "nombre": "Arroz blanco o integral",
+          "porcion": 70.0,
+          "unidad": "g",
+          "porcionTexto": "70 g",
+          "kcal": 250.0,
+          "proteinas": 5.0,
+          "carbohidratos": 54.0,
+          "grasas": 0.8
+        },
+        {
+          "id": "pasta-de-trigo-integral",
+          "nombre": "Pasta de trigo / integral",
+          "porcion": 70.0,
+          "unidad": "g",
+          "porcionTexto": "70 g",
+          "kcal": 245.0,
+          "proteinas": 8.5,
+          "carbohidratos": 50.0,
+          "grasas": 1.2
+        },
+        {
+          "id": "quinoa",
+          "nombre": "Quinoa",
+          "porcion": 70.0,
+          "unidad": "g",
+          "porcionTexto": "70 g",
+          "kcal": 255.0,
+          "proteinas": 9.8,
+          "carbohidratos": 45.0,
+          "grasas": 4.2
+        },
+        {
+          "id": "patata-cruda",
+          "nombre": "Patata (cruda)",
+          "porcion": 200.0,
+          "unidad": "g",
+          "porcionTexto": "200 g",
+          "kcal": 154.0,
+          "proteinas": 4.0,
+          "carbohidratos": 34.0,
+          "grasas": 0.2
+        },
+        {
+          "id": "boniato-batata-crudo",
+          "nombre": "Boniato / Batata (crudo)",
+          "porcion": 200.0,
+          "unidad": "g",
+          "porcionTexto": "200 g",
+          "kcal": 172.0,
+          "proteinas": 3.2,
+          "carbohidratos": 40.0,
+          "grasas": 0.2
+        },
+        {
+          "id": "pan-integral-100",
+          "nombre": "Pan integral (100%)",
+          "porcion": 60.0,
+          "unidad": "g",
+          "porcionTexto": "60 g (2 rebanadas)",
+          "kcal": 145.0,
+          "proteinas": 5.5,
+          "carbohidratos": 26.0,
+          "grasas": 1.8
+        },
+        {
+          "id": "lentejas-garbanzos",
+          "nombre": "Lentejas / Garbanzos",
+          "porcion": 70.0,
+          "unidad": "g",
+          "porcionTexto": "70 g",
+          "kcal": 240.0,
+          "proteinas": 16.5,
+          "carbohidratos": 41.0,
+          "grasas": 1.5
+        }
+      ]
+    },
+    {
+      "id": "grasas-saludables",
+      "nombre": "Grasas Saludables",
+      "descripcion": "Esenciales para la función hormonal, absorción de vitaminas liposolubles (A, D, E, K) y salud cardiovascular.",
+      "alimentos": [
+        {
+          "id": "aceite-de-oliva-virgen-extra",
+          "nombre": "Aceite de oliva virgen extra",
+          "porcion": 10.0,
+          "unidad": "ml",
+          "porcionTexto": "10 ml (1 cda.)",
+          "kcal": 90.0,
+          "proteinas": 0.0,
+          "carbohidratos": 0.0,
+          "grasas": 10.0
+        },
+        {
+          "id": "aguacate",
+          "nombre": "Aguacate",
+          "porcion": 80.0,
+          "unidad": "g",
+          "porcionTexto": "80 g (1/2 pieza)",
+          "kcal": 128.0,
+          "proteinas": 1.6,
+          "carbohidratos": 6.8,
+          "grasas": 11.8
+        },
+        {
+          "id": "nueces-peladas",
+          "nombre": "Nueces peladas",
+          "porcion": 20.0,
+          "unidad": "g",
+          "porcionTexto": "20 g (~4-5 unid.)",
+          "kcal": 130.0,
+          "proteinas": 3.0,
+          "carbohidratos": 2.7,
+          "grasas": 13.0
+        },
+        {
+          "id": "almendras-avellanas",
+          "nombre": "Almendras / Avellanas",
+          "porcion": 20.0,
+          "unidad": "g",
+          "porcionTexto": "20 g (~15 unid.)",
+          "kcal": 118.0,
+          "proteinas": 4.2,
+          "carbohidratos": 4.0,
+          "grasas": 10.0
+        },
+        {
+          "id": "crema-de-cacahuete-100",
+          "nombre": "Crema de cacahuete (100%)",
+          "porcion": 20.0,
+          "unidad": "g",
+          "porcionTexto": "20 g (1 cda.)",
+          "kcal": 118.0,
+          "proteinas": 5.0,
+          "carbohidratos": 4.0,
+          "grasas": 10.0
+        },
+        {
+          "id": "semillas-de-chia-lino",
+          "nombre": "Semillas de chía / lino",
+          "porcion": 15.0,
+          "unidad": "g",
+          "porcionTexto": "15 g (1 cda.)",
+          "kcal": 73.0,
+          "proteinas": 2.5,
+          "carbohidratos": 6.3,
+          "grasas": 4.6
+        },
+        {
+          "id": "salmon-fresco-grasa-prot",
+          "nombre": "Salmón fresco *(Grasa + Prot.)*",
+          "porcion": 100.0,
+          "unidad": "g",
+          "porcionTexto": "100 g",
+          "kcal": 208.0,
+          "proteinas": 20.0,
+          "carbohidratos": 0.0,
+          "grasas": 13.0
+        }
+      ]
+    },
+    {
+      "id": "frutas-y-verduras",
+      "nombre": "Frutas y Verduras",
+      "descripcion": "Aportan volumen, saciedad, fibra, agua, vitaminas y antioxidantes con muy baja densidad calórica.",
+      "alimentos": []
+    },
+    {
+      "id": "lacteos-y-bebidas-vegetales",
+      "nombre": "Lácteos y Bebidas Vegetales",
+      "descripcion": "Aporte combinado de proteínas, calcio y, en función de la versión, grasas o carbohidratos.",
+      "alimentos": [
+        {
+          "id": "leche-semidesnatada",
+          "nombre": "Leche semidesnatada",
+          "porcion": 250.0,
+          "unidad": "ml",
+          "porcionTexto": "250 ml (1 vaso)",
+          "kcal": 115.0,
+          "proteinas": 8.0,
+          "carbohidratos": 12.0,
+          "grasas": 4.0
+        },
+        {
+          "id": "leche-entera",
+          "nombre": "Leche entera",
+          "porcion": 250.0,
+          "unidad": "ml",
+          "porcionTexto": "250 ml (1 vaso)",
+          "kcal": 155.0,
+          "proteinas": 8.0,
+          "carbohidratos": 11.8,
+          "grasas": 8.8
+        },
+        {
+          "id": "yogur-natural-sin-azucar",
+          "nombre": "Yogur natural (sin azúcar)",
+          "porcion": 125.0,
+          "unidad": "g",
+          "porcionTexto": "125 g (1 unidad)",
+          "kcal": 75.0,
+          "proteinas": 4.5,
+          "carbohidratos": 5.5,
+          "grasas": 4.0
+        },
+        {
+          "id": "yogur-griego-natural",
+          "nombre": "Yogur griego natural",
+          "porcion": 125.0,
+          "unidad": "g",
+          "porcionTexto": "125 g (1 unidad)",
+          "kcal": 145.0,
+          "proteinas": 5.0,
+          "carbohidratos": 5.0,
+          "grasas": 12.0
+        },
+        {
+          "id": "bebida-de-soja-sin-azucar",
+          "nombre": "Bebida de soja (sin azúcar)",
+          "porcion": 250.0,
+          "unidad": "ml",
+          "porcionTexto": "250 ml (1 vaso)",
+          "kcal": 85.0,
+          "proteinas": 7.8,
+          "carbohidratos": 2.5,
+          "grasas": 4.5
+        },
+        {
+          "id": "bebida-de-almendra-avena",
+          "nombre": "Bebida de almendra / avena",
+          "porcion": 250.0,
+          "unidad": "ml",
+          "porcionTexto": "250 ml (1 vaso)",
+          "kcalMin": 60.0,
+          "kcalMax": 110.0,
+          "proteinas": 1.5,
+          "carbohidratosMin": 8.0,
+          "carbohidratosMax": 16.0,
+          "grasas": 2.5
+        }
+      ]
+    }
+  ],
+  "referencias": [
+    {
+      "grupo": "Verduras · Hojas verdes",
+      "ejemplos": "Espinacas, lechuga, rúcula, canónigos, acelgas",
+      "kcalMin100": 20,
+      "kcalMax100": 25
+    },
+    {
+      "grupo": "Verduras · Crucíferas",
+      "ejemplos": "Brócoli, coliflor, coles de Bruselas, repollo",
+      "kcalMin100": 25,
+      "kcalMax100": 35
+    },
+    {
+      "grupo": "Verduras · Hortalizas varias",
+      "ejemplos": "Tomate, pepino, calabacín, berenjena, pimiento, espárragos, champiñones",
+      "kcalMin100": 15,
+      "kcalMax100": 30
+    },
+    {
+      "grupo": "Frutas · Baja densidad calórica",
+      "ejemplos": "Fresas, frambuesas, arándanos, sandía, melón, kiwi, naranja, mandarina",
+      "kcalMin100": 30,
+      "kcalMax100": 50
+    },
+    {
+      "grupo": "Frutas · Densidad calórica media",
+      "ejemplos": "Manzana, pera, piña, melocotón, ciruela",
+      "kcalMin100": 50,
+      "kcalMax100": 60
+    },
+    {
+      "grupo": "Frutas · Mayor densidad calórica",
+      "ejemplos": "Plátano, uvas, mango, higos, cerezas",
+      "kcalMin100": 70,
+      "kcalMax100": 90
+    }
+  ],
+  "notas": [
+    "Pesos en crudo: todos los valores de carnes, pescados, cereales y legumbres hacen referencia al alimento en crudo y limpio, salvo que se indique lo contrario.",
+    "Factor de cocción: al cocinarse, los cereales y legumbres absorben agua multiplicando su peso por 2,5 a 3 veces; las carnes y pescados pierden agua reduciendo su peso un 20-25 %.",
+    "Variabilidad: los valores son promedios estándar y pueden variar ligeramente según la marca comercial o la variedad del producto fresco.",
+    "Frutas: porción estándar de 150 g a 200 g aprox. Verduras: consumo libre, base de platos."
+  ]
+}

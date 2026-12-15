@@ -2396,3 +2396,33 @@ body { overflow: hidden; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ——— Calculadora de alimentos ——— */
+.calc-panel { padding-bottom: 14px; }
+.calc-amount { padding: 0 16px 12px; }
+.calc-amount label { font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 6px; }
+.calc-amount-row { display: flex; align-items: center; gap: 8px; }
+.calc-amount-row input {
+  flex: 1; min-width: 0; font-size: 1.3rem; font-weight: 700; text-align: center;
+  background: var(--bg-elevated); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px;
+}
+.calc-amount-row span { color: var(--text-muted); font-weight: 650; }
+.calc-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 16px; }
+.calc-cell {
+  background: var(--bg-elevated); border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm); padding: 10px 4px; text-align: center;
+}
+.calc-cell span { display: block; font-weight: 750; font-size: 1rem; }
+.calc-cell small { color: var(--text-muted); font-size: 0.68rem; }
+.calc-kcal span { color: var(--accent); font-size: 1.15rem; }
+.calc-per100 { padding: 10px 16px 0; font-size: 0.78rem; color: var(--text-muted); text-align: center; }
+.calc-search { margin-bottom: 12px; }
+.calc-search input {
+  width: 100%; box-sizing: border-box; font-size: 1rem;
+  background: var(--bg-card); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px;
+}
+.calc-cat-desc { padding: 0 16px 12px; font-size: 0.8rem; color: var(--text-muted); }
+.calc-active { background: var(--accent-soft); }
