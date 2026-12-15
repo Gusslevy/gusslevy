@@ -4098,7 +4098,7 @@
           <div class="card-icon">🧮</div>
           <div class="card-body">
             <h3>Calculadora de alimentos</h3>
-            <p>Biblioteca y equivalencias · calcula kcal y macros por gramos para cambiar una comida</p>
+            <p>Biblioteca completa · 227 alimentos · calcula kcal y macros por cantidad para cambiar una comida</p>
           </div>
           <span class="chevron">›</span>
         </div>
@@ -4168,7 +4168,12 @@
 
   function calcResultadoHtml(food, cantidad) {
     const factor = cantidad / food.porcion;
-    const por100 = 100 / food.porcion;
+    const esPesoVolumen = food.unidad === "g" || food.unidad === "mL";
+    const refCantidad = esPesoVolumen ? 100 : food.porcion;
+    const porRef = refCantidad / food.porcion;
+    const refTexto = esPesoVolumen
+      ? `Por 100 ${food.unidadTexto}`
+      : `Por ${food.porcionTexto}`;
     return `
       <div class="calc-grid">
         <div class="calc-cell calc-kcal"><span>${calcValor(food, "kcal", factor, 0)}</span><small>kcal</small></div>
@@ -4176,16 +4181,26 @@
         <div class="calc-cell"><span>${calcValor(food, "proteinas", factor, 1)} g</span><small>Proteína</small></div>
         <div class="calc-cell"><span>${calcValor(food, "grasas", factor, 1)} g</span><small>Grasa</small></div>
       </div>
-      <p class="calc-per100">Por 100 ${escapeHtml(food.unidad)}: ${calcValor(food, "kcal", por100, 0)} kcal · ${calcValor(food, "carbohidratos", por100, 1)} g carb. · ${calcValor(food, "proteinas", por100, 1)} g prot. · ${calcValor(food, "grasas", por100, 1)} g grasa</p>`;
+      <p class="calc-per100">${escapeHtml(refTexto)}: ${calcValor(food, "kcal", porRef, 0)} kcal · ${calcValor(food, "carbohidratos", porRef, 1)} g carb. · ${calcValor(food, "proteinas", porRef, 1)} g prot. · ${calcValor(food, "grasas", porRef, 1)} g grasa${food.estado ? ` · ${escapeHtml(food.estado)}` : ""}</p>`;
   }
 
   function calcListaHtml() {
-    const q = calcNorm(calcBusqueda.trim());
+    const terms = calcNorm(calcBusqueda.trim()).split(/\s+/).filter(Boolean);
+    const LIMITE = 60;
+    let mostrados = 0;
+    let totalCoincidencias = 0;
     let html = "";
     for (const cat of (alimentos && alimentos.categorias) || []) {
-      const foods = (cat.alimentos || []).filter(
-        (f) => !q || calcNorm(f.nombre).includes(q) || calcNorm(cat.nombre).includes(q)
-      );
+      const coincidencias = (cat.alimentos || []).filter((f) => {
+        if (!terms.length) return true;
+        const texto = calcNorm(
+          `${f.nombre} ${f.nombreOriginal || ""} ${f.estado || ""} ${f.unidadTexto || ""} ${f.numero || ""}`
+        );
+        return terms.every((t) => texto.includes(t));
+      });
+      totalCoincidencias += coincidencias.length;
+      const foods = coincidencias.slice(0, Math.max(0, LIMITE - mostrados));
+      mostrados += foods.length;
       if (!foods.length) continue;
       html += `<div class="meal-card"><div class="meal-header"><h3>${escapeHtml(cat.nombre)}</h3></div>`;
       if (cat.descripcion) html += `<p class="calc-cat-desc">${escapeHtml(cat.descripcion)}</p>`;
@@ -4198,7 +4213,7 @@
               <span class="food-name">${escapeHtml(food.nombre)}</span>
               <span class="food-qty">${calcValor(food, "kcal", 1, 0)} kcal</span>
             </div>
-            <div class="food-macro">Porción estándar: ${escapeHtml(food.porcionTexto)} · ${calcValor(food, "carbohidratos", 1, 1)} g carb. · ${calcValor(food, "proteinas", 1, 1)} g prot. · ${calcValor(food, "grasas", 1, 1)} g grasa</div>
+            <div class="food-macro">Base: ${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""} · ${calcValor(food, "carbohidratos", 1, 1)} g carb. · ${calcValor(food, "proteinas", 1, 1)} g prot. · ${calcValor(food, "grasas", 1, 1)} g grasa</div>
           </li>`;
       }
       html += `</ul></div>`;
@@ -4221,6 +4236,11 @@
       html += `</ul></div>`;
     }
     if (!html) html = `<div class="empty-state"><p>Sin resultados para «${escapeHtml(calcBusqueda)}».</p></div>`;
+    else if (totalCoincidencias > mostrados) {
+      html += `<p class="calc-per100">Mostrando ${mostrados} de ${totalCoincidencias} alimentos. Busca por nombre para acotar la lista.</p>`;
+    } else if (totalCoincidencias) {
+      html += `<p class="calc-per100">${totalCoincidencias} alimento${totalCoincidencias === 1 ? "" : "s"}</p>`;
+    }
     return html;
   }
 
@@ -4248,17 +4268,17 @@
     main.innerHTML = `
       <div class="meal-card calc-panel">
         <div class="meal-header"><h3>${food ? escapeHtml(food.nombre) : "Elige un alimento"}</h3>
-        ${food ? `<span class="kcal-badge">${escapeHtml(food.porcionTexto)}</span>` : ""}</div>
+        ${food ? `<span class="kcal-badge">${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""}</span>` : ""}</div>
         ${
           food
             ? `<div class="calc-amount">
-                <label for="calc-cantidad">Cantidad</label>
+                <label for="calc-cantidad">Cantidad en ${escapeHtml(food.unidadCantidad || food.unidadTexto || food.unidad)}</label>
                 <div class="calc-amount-row">
                   <input id="calc-cantidad" type="number" inputmode="decimal" min="0" step="any" value="${calcCantidad}" />
-                  <span>${escapeHtml(food.unidad)}</span>
+                  <span>${escapeHtml(food.unidadTexto || food.unidad)}</span>
                 </div>
                 <div class="calc-chips">
-                  ${[50, 100, 150, 200, 300].map((g) => `<button type="button" class="option-chip" data-gramos="${g}"><span class="option-chip-label">${g} ${escapeHtml(food.unidad)}</span></button>`).join("")}
+                  ${(food.unidad === "g" || food.unidad === "mL" ? [50, 100, 150, 200, 300] : [1, 2, 3, 4]).map((g) => `<button type="button" class="option-chip" data-gramos="${g}"><span class="option-chip-label">${g} ${escapeHtml(g === 1 ? food.unidadTexto : food.unidadCantidad || food.unidadTexto)}</span></button>`).join("")}
                 </div>
               </div>
               <div id="calc-result">${calcResultadoHtml(food, calcCantidad)}</div>`
@@ -4266,7 +4286,7 @@
         }
       </div>
       <div class="calc-search">
-        <input id="calc-busqueda" type="search" placeholder="Buscar alimento… (boniato, pollo, avena)" value="${escapeHtml(calcBusqueda)}" autocomplete="off" />
+        <input id="calc-busqueda" type="search" placeholder="Buscar entre 227 alimentos… (boniato, pollo, avena)" value="${escapeHtml(calcBusqueda)}" autocomplete="off" />
       </div>
       <div id="calc-list">${calcListaHtml()}</div>
       <div class="meal-card">
