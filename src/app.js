@@ -1322,6 +1322,10 @@
 
   // ——— State ———
   let dieta = null;
+  let alimentos = null; // biblioteca aparte (alimentos.json), no toca la dieta
+  let calcAlimentoId = null;
+  let calcCantidad = 100;
+  let calcBusqueda = "";
   let routines = [];
   let store = {
     lastByExercise: {}, // exerciseId -> { weight, reps, rir, date }
@@ -2783,6 +2787,9 @@
       case "comer":
         renderComer(main);
         break;
+      case "alimentos":
+        renderAlimentos(main);
+        break;
       case "revision":
         renderRevision(main);
         break;
@@ -4086,8 +4093,30 @@
     main.innerHTML = `
       ${slotsHtml}
       <div class="kcal-total">Total (opciones elegidas) · <strong>${total} kcal</strong></div>
+      <div class="card card-clickable" id="open-alimentos" role="button" tabindex="0">
+        <div class="card-row">
+          <div class="card-icon">🧮</div>
+          <div class="card-body">
+            <h3>Calculadora de alimentos</h3>
+            <p>Biblioteca completa · 227 alimentos · calcula kcal y macros por cantidad para cambiar una comida</p>
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>
       <div id="food-picker-root"></div>
     `;
+
+    const openCalc = () => {
+      view = "alimentos";
+      render();
+    };
+    $("#open-alimentos").onclick = openCalc;
+    $("#open-alimentos").onkeydown = (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        openCalc();
+      }
+    };
 
     $$(".option-chip").forEach((btn) => {
       btn.onclick = (e) => {
@@ -4105,6 +4134,211 @@
           ev.preventDefault();
           open();
         }
+      };
+    });
+  }
+
+  // ——— Calculadora de alimentos (sección aparte, no toca la dieta) ———
+  function fmtCalc(n, dec) {
+    const v = Number(n.toFixed(dec));
+    return String(v).replace(".", ",");
+  }
+
+  function calcValor(food, key, factor, dec) {
+    if (food[key + "Min"] != null) {
+      return `${fmtCalc(food[key + "Min"] * factor, dec)}–${fmtCalc(food[key + "Max"] * factor, dec)}`;
+    }
+    return fmtCalc((food[key] || 0) * factor, dec);
+  }
+
+  function calcNorm(s) {
+    return String(s || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function calcTodos() {
+    const out = [];
+    for (const cat of (alimentos && alimentos.categorias) || []) {
+      for (const food of cat.alimentos || []) out.push({ cat, food });
+    }
+    return out;
+  }
+
+  function calcResultadoHtml(food, cantidad) {
+    const factor = cantidad / food.porcion;
+    const esPesoVolumen = food.unidad === "g" || food.unidad === "mL";
+    const refCantidad = esPesoVolumen ? 100 : food.porcion;
+    const porRef = refCantidad / food.porcion;
+    const refTexto = esPesoVolumen
+      ? `Por 100 ${food.unidadTexto}`
+      : `Por ${food.porcionTexto}`;
+    return `
+      <div class="calc-grid">
+        <div class="calc-cell calc-kcal"><span>${calcValor(food, "kcal", factor, 0)}</span><small>kcal</small></div>
+        <div class="calc-cell"><span>${calcValor(food, "carbohidratos", factor, 1)} g</span><small>Carbohidratos</small></div>
+        <div class="calc-cell"><span>${calcValor(food, "proteinas", factor, 1)} g</span><small>Proteína</small></div>
+        <div class="calc-cell"><span>${calcValor(food, "grasas", factor, 1)} g</span><small>Grasa</small></div>
+      </div>
+      <p class="calc-per100">${escapeHtml(refTexto)}: ${calcValor(food, "kcal", porRef, 0)} kcal · ${calcValor(food, "carbohidratos", porRef, 1)} g carb. · ${calcValor(food, "proteinas", porRef, 1)} g prot. · ${calcValor(food, "grasas", porRef, 1)} g grasa${food.estado ? ` · ${escapeHtml(food.estado)}` : ""}</p>`;
+  }
+
+  function calcListaHtml() {
+    const terms = calcNorm(calcBusqueda.trim()).split(/\s+/).filter(Boolean);
+    const LIMITE = 60;
+    let mostrados = 0;
+    let totalCoincidencias = 0;
+    let html = "";
+    for (const cat of (alimentos && alimentos.categorias) || []) {
+      const coincidencias = (cat.alimentos || []).filter((f) => {
+        if (!terms.length) return true;
+        const texto = calcNorm(
+          `${f.nombre} ${f.nombreOriginal || ""} ${f.estado || ""} ${f.unidadTexto || ""} ${f.numero || ""}`
+        );
+        return terms.every((t) => texto.includes(t));
+      });
+      totalCoincidencias += coincidencias.length;
+      const foods = coincidencias.slice(0, Math.max(0, LIMITE - mostrados));
+      mostrados += foods.length;
+      if (!foods.length) continue;
+      html += `<div class="meal-card"><div class="meal-header"><h3>${escapeHtml(cat.nombre)}</h3></div>`;
+      if (cat.descripcion) html += `<p class="calc-cat-desc">${escapeHtml(cat.descripcion)}</p>`;
+      html += `<ul class="food-list">`;
+      for (const food of foods) {
+        const active = food.id === calcAlimentoId;
+        html += `
+          <li class="food-item food-tappable ${active ? "calc-active" : ""}" data-alimento="${escapeHtml(food.id)}" role="button" tabindex="0">
+            <div class="food-main">
+              <span class="food-name">${escapeHtml(food.nombre)}</span>
+              <span class="food-qty">${calcValor(food, "kcal", 1, 0)} kcal</span>
+            </div>
+            <div class="food-macro">Base: ${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""} · ${calcValor(food, "carbohidratos", 1, 1)} g carb. · ${calcValor(food, "proteinas", 1, 1)} g prot. · ${calcValor(food, "grasas", 1, 1)} g grasa</div>
+          </li>`;
+      }
+      html += `</ul></div>`;
+    }
+    const refs = ((alimentos && alimentos.referencias) || []).filter(
+      (r) => !q || calcNorm(r.grupo + " " + r.ejemplos).includes(q)
+    );
+    if (refs.length) {
+      html += `<div class="meal-card"><div class="meal-header"><h3>Frutas y verduras (rangos)</h3></div><ul class="food-list">`;
+      for (const r of refs) {
+        html += `
+          <li class="food-item">
+            <div class="food-main">
+              <span class="food-name">${escapeHtml(r.grupo)}</span>
+              <span class="food-qty">${r.kcalMin100}–${r.kcalMax100} kcal/100 g</span>
+            </div>
+            <div class="food-macro">${escapeHtml(r.ejemplos)}</div>
+          </li>`;
+      }
+      html += `</ul></div>`;
+    }
+    if (!html) html = `<div class="empty-state"><p>Sin resultados para «${escapeHtml(calcBusqueda)}».</p></div>`;
+    else if (totalCoincidencias > mostrados) {
+      html += `<p class="calc-per100">Mostrando ${mostrados} de ${totalCoincidencias} alimentos. Busca por nombre para acotar la lista.</p>`;
+    } else if (totalCoincidencias) {
+      html += `<p class="calc-per100">${totalCoincidencias} alimento${totalCoincidencias === 1 ? "" : "s"}</p>`;
+    }
+    return html;
+  }
+
+  function renderAlimentos(main) {
+    setTopbar("Calculadora de alimentos", "Biblioteca y equivalencias", {
+      back: () => {
+        view = "comer";
+        render();
+      },
+    });
+    if (!alimentos) {
+      main.innerHTML = `<div class="empty-state"><p>No se pudo cargar la biblioteca de alimentos. Recarga la página.</p></div>`;
+      return;
+    }
+    const todos = calcTodos();
+    if (!calcAlimentoId && todos.length) {
+      const boniato = todos.find((t) => t.food.id.includes("boniato"));
+      const inicial = boniato || todos[0];
+      calcAlimentoId = inicial.food.id;
+      calcCantidad = inicial.food.porcion;
+    }
+    const sel = todos.find((t) => t.food.id === calcAlimentoId);
+    const food = sel ? sel.food : null;
+
+    main.innerHTML = `
+      <div class="meal-card calc-panel">
+        <div class="meal-header"><h3>${food ? escapeHtml(food.nombre) : "Elige un alimento"}</h3>
+        ${food ? `<span class="kcal-badge">${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""}</span>` : ""}</div>
+        ${
+          food
+            ? `<div class="calc-amount">
+                <label for="calc-cantidad">Cantidad en ${escapeHtml(food.unidadCantidad || food.unidadTexto || food.unidad)}</label>
+                <div class="calc-amount-row">
+                  <input id="calc-cantidad" type="number" inputmode="decimal" min="0" step="any" value="${calcCantidad}" />
+                  <span>${escapeHtml(food.unidadTexto || food.unidad)}</span>
+                </div>
+                <div class="calc-chips">
+                  ${(food.unidad === "g" || food.unidad === "mL" ? [50, 100, 150, 200, 300] : [1, 2, 3, 4]).map((g) => `<button type="button" class="option-chip" data-gramos="${g}"><span class="option-chip-label">${g} ${escapeHtml(g === 1 ? food.unidadTexto : food.unidadCantidad || food.unidadTexto)}</span></button>`).join("")}
+                </div>
+              </div>
+              <div id="calc-result">${calcResultadoHtml(food, calcCantidad)}</div>`
+            : ""
+        }
+      </div>
+      <div class="calc-search">
+        <input id="calc-busqueda" type="search" placeholder="Buscar entre 227 alimentos… (boniato, pollo, avena)" value="${escapeHtml(calcBusqueda)}" autocomplete="off" />
+      </div>
+      <div id="calc-list">${calcListaHtml()}</div>
+      <div class="meal-card">
+        <div class="meal-header"><h3>Notas de uso</h3></div>
+        <ul class="food-list">
+          ${(alimentos.notas || []).map((n) => `<li class="food-item"><div class="food-macro" style="font-size:0.82rem">${escapeHtml(n)}</div></li>`).join("")}
+        </ul>
+      </div>
+    `;
+
+    const bindLista = () => {
+      $$("[data-alimento]", main).forEach((el) => {
+        const pick = () => {
+          const found = calcTodos().find((t) => t.food.id === el.dataset.alimento);
+          if (!found) return;
+          calcAlimentoId = found.food.id;
+          calcCantidad = found.food.porcion;
+          render();
+          window.scrollTo(0, 0);
+        };
+        el.onclick = pick;
+        el.onkeydown = (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            pick();
+          }
+        };
+      });
+    };
+    bindLista();
+
+    const search = $("#calc-busqueda", main);
+    if (search) {
+      search.oninput = () => {
+        calcBusqueda = search.value;
+        $("#calc-list", main).innerHTML = calcListaHtml();
+        bindLista();
+      };
+    }
+    const amount = $("#calc-cantidad", main);
+    if (amount && food) {
+      amount.oninput = () => {
+        const v = parseFloat(String(amount.value).replace(",", "."));
+        calcCantidad = Number.isFinite(v) && v >= 0 ? v : 0;
+        $("#calc-result", main).innerHTML = calcResultadoHtml(food, calcCantidad);
+      };
+    }
+    $$("[data-gramos]", main).forEach((btn) => {
+      btn.onclick = () => {
+        calcCantidad = Number(btn.dataset.gramos);
+        if (amount) amount.value = calcCantidad;
+        if (food) $("#calc-result", main).innerHTML = calcResultadoHtml(food, calcCantidad);
       };
     });
   }
@@ -4528,6 +4762,22 @@
       } else {
         throw err;
       }
+    }
+
+    // Biblioteca de alimentos (sección aparte): si falla, la app sigue igual.
+    try {
+      const aliRes = await fetch("alimentos.json");
+      if (aliRes.ok) {
+        alimentos = await aliRes.json();
+        try {
+          localStorage.setItem("gus-cached-alimentos", JSON.stringify(alimentos));
+        } catch (e) {}
+      }
+    } catch (e) {
+      try {
+        const cachedAli = localStorage.getItem("gus-cached-alimentos");
+        if (cachedAli) alimentos = JSON.parse(cachedAli);
+      } catch (e2) {}
     }
 
     // Clean up any active session that belongs to a deleted/previous routine
