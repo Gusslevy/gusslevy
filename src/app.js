@@ -2301,7 +2301,7 @@
       const startWeight = sug ? sug.weight : last && last.weight != null ? last.weight : null;
       exercises[ex.id] = {
         sets: Array.from({ length: ex.sets }, (_, i) => ({
-          type: "normal",
+          type: (ex.setTypes && ex.setTypes[i]) || "normal",
           weight: i === 0 ? startWeight : null,
           reps: last ? last.reps : null,
           rir: ex.rir != null ? ex.rir : (last && last.rir != null ? clampRir(last.rir) : null),
@@ -3035,6 +3035,7 @@
               <div class="card-body">
                 <h3>${escapeHtml(r.name)} ${isActive ? progressHtml : ""}</h3>
                 <p>${escapeHtml(r.subtitle || "")} · ${r.exercises.length} ejercicios · ${series} series</p>
+                ${r.notes ? `<p style="font-size:0.78rem;margin-top:6px">${escapeHtml(r.notes)}</p>` : ""}
               </div>
               <span class="chevron">›</span>
             </div>
@@ -3069,6 +3070,13 @@
       "cuadriceps-gluteo-miercoles": "🦵",
       "torso-funcional-core-jueves": "🔥",
       "gluteo-maximo-pierna-viernes": "🍑",
+      "fase2-lunes": "🏋️",
+      "fase2-martes": "🦵",
+      "fase2-miercoles-cardio": "🏃‍♂️",
+      "fase2-jueves": "💪",
+      "fase2-viernes": "🔥",
+      "fase2-sabado": "🦵",
+      "fase2-domingo-cardio": "🏃‍♂️",
     };
     return map[id] || "📋";
   }
@@ -3433,9 +3441,11 @@
             const prevHtml = formatAnteriorCell(prev);
             const placeholderWeight = prev && prev.weight != null ? editableValue("weight", prev.weight) : "—";
             const expectedReps =
-              sIdx === 0
-                ? (ex.repsMin != null ? ex.repsMin : 8)
-                : (ex.hasBackOff && ex.backOffRepsMin != null ? ex.backOffRepsMin : (ex.repsMin != null ? ex.repsMin : 10));
+              ex.setReps && ex.setReps[sIdx] != null
+                ? ex.setReps[sIdx]
+                : sIdx === 0
+                  ? (ex.repsMin != null ? ex.repsMin : 8)
+                  : (ex.hasBackOff && ex.backOffRepsMin != null ? ex.backOffRepsMin : (ex.repsMin != null ? ex.repsMin : 10));
             const placeholderReps =
               prev && prev.reps != null
                 ? String(prev.reps)

@@ -1229,6 +1229,556 @@
           }
         }
       ]
+    },
+    {
+      "id": "fase2-lunes",
+      "name": "Fase 2 · Lunes",
+      "subtitle": "Lunes · Pecho, espalda, brazos y abdomen",
+      "dayOfWeek": 1,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-lun-press-banca-plano",
+          "name": "Press banca o press plano en máquina/multipower",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "Lo que mejor sensación te dé (tema hombro). RIR 1-2."
+        },
+        {
+          "id": "f2-lun-remo-maquina-neutro-unilateral",
+          "name": "Remo en máquina agarre neutro unilateral (a 1 mano)",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "3x8-10",
+          "hasBackOff": false,
+          "restSecs": 120,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-lun-press-inclinado",
+          "name": "Press inclinado en máquina/multipower o mancuernas",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "Lo que mejor sensación te dé (tema hombro). RIR 1-2."
+        },
+        {
+          "id": "f2-lun-cruces-polea-contractora",
+          "name": "Cruces de polea o contractora pectoral",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Si molesta el hombro NO lo hagas y avisa. RIR 1-2."
+        },
+        {
+          "id": "f2-lun-jalones-pecho-prono",
+          "name": "Jalones al pecho agarre prono",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "En máquina si tienes para ello; lo que prefieras. RIR 1-2."
+        },
+        {
+          "id": "f2-lun-remo-maquina-prono",
+          "name": "Remo en máquina agarre prono",
+          "muscle": "Espalda alta",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 120,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-lun-curl-mancuernas",
+          "name": "Curl con mancuernas",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 5,
+          "notes": "SUPERSERIE con press francés: sin descanso entre ambos, descanso tras el press francés. RIR 1-2.",
+          "superset": "A"
+        },
+        {
+          "id": "f2-lun-press-frances",
+          "name": "Press francés con mancuernas o barra",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "SUPERSERIE con curl con mancuernas. RIR 1-2.",
+          "superset": "A"
+        },
+        {
+          "id": "f2-lun-crunch-maquina",
+          "name": "Crunch abdomen en máquina",
+          "muscle": "Abdominales",
+          "sets": 6,
+          "repsMin": 20,
+          "repsMax": 25,
+          "targetReps": "6x20-25",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "Controlado, sin tirones."
+        },
+        {
+          "id": "f2-lun-planks",
+          "name": "Planks",
+          "muscle": "Abdominales",
+          "sets": 8,
+          "repsMin": 15,
+          "repsMax": 15,
+          "targetReps": "8x15 seg",
+          "hasBackOff": false,
+          "restSecs": 5,
+          "notes": "15 seg por microserie con 5 seg de pausa-descanso entre microseries. Registra los segundos en la casilla de reps."
+        },
+        {
+          "id": "f2-lun-extension-lumbar",
+          "name": "Extensión lumbar",
+          "muscle": "Lumbar",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Si vas sobrado, coge un disco y lásrate. RIR 1-2."
+        }
+      ]
+    },
+    {
+      "id": "fase2-martes",
+      "name": "Fase 2 · Martes",
+      "subtitle": "Martes · Pierna y gemelo",
+      "dayOfWeek": 2,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-mar-aductor-maquina",
+          "name": "Aductor (máquina cerrar pierna)",
+          "muscle": "Aductor",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Anotación del documento: 13x54, 12x54, 15x47. RIR 1-2."
+        },
+        {
+          "id": "f2-mar-maquina-sentadilla",
+          "name": "Máquina de sentadilla",
+          "muscle": "Cuádriceps",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "3x8-10",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "La grande, el armatoste del vídeo. Empezar por 40 por lado. RIR 1-2."
+        },
+        {
+          "id": "f2-mar-extension-cuadriceps",
+          "name": "Extensión de cuádriceps",
+          "muscle": "Cuádriceps",
+          "sets": 4,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "4x12-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-mar-prensa",
+          "name": "Prensa",
+          "muscle": "Cuádriceps",
+          "sets": 4,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "4x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-mar-curl-femoral-sentado",
+          "name": "Curl femoral sentado",
+          "muscle": "Isquiotibiales",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 12,
+          "targetReps": "2x8-12 y 1x12-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Dos bloques: 2 series de 8-12 y 1 serie de 12-15. RIR 1-2.",
+          "setReps": [
+            8,
+            8,
+            12
+          ]
+        },
+        {
+          "id": "f2-mar-gemelo-maquina-pie",
+          "name": "Gemelo en máquina de pie",
+          "muscle": "Gemelos",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 15,
+          "targetReps": "3x10-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        }
+      ]
+    },
+    {
+      "id": "fase2-miercoles-cardio",
+      "name": "Fase 2 · Miércoles cardio",
+      "subtitle": "Miércoles · 30 min cardio",
+      "dayOfWeek": 3,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-mie-cardio-30",
+          "name": "Cardio 30 min",
+          "muscle": "Cardiovascular",
+          "sets": 1,
+          "repsMin": 30,
+          "repsMax": 30,
+          "targetReps": "30 min",
+          "hasBackOff": false,
+          "restSecs": 30,
+          "notes": "30 min de cardio. Día de descanso de pesas: objetivo 11-12 mil pasos. Hazlo de una forma que no te produzca molestias ni sobrecargas (bici de spinning recomendada, controla la rodilla; también elíptica o caminando en inclinación en cinta). Puedes registrarlo también con el botón Registrar Cardio."
+        }
+      ]
+    },
+    {
+      "id": "fase2-jueves",
+      "name": "Fase 2 · Jueves",
+      "subtitle": "Jueves · Pecho y hombro",
+      "dayOfWeek": 4,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-jue-press-inclinado",
+          "name": "Press inclinado con barra o máquina/multipower",
+          "muscle": "Pectoral",
+          "sets": 4,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "4x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "Empezar por 65. Anotación del documento: 10x65, 10x60, 11x55, 10x55. Lo que mejor sensación te dé (tema hombro). RIR 1-2."
+        },
+        {
+          "id": "f2-jue-press-plano",
+          "name": "Press plano con mancuernas o máquina/multipower",
+          "muscle": "Pectoral",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "Anotación del documento: 15x20, 15x15 rir8. Lo que mejor sensación te dé (tema hombro). RIR 1-2."
+        },
+        {
+          "id": "f2-jue-elevaciones-laterales-maquina",
+          "name": "Elevaciones laterales de hombro en máquina",
+          "muscle": "Deltoides lateral",
+          "sets": 5,
+          "repsMin": 10,
+          "repsMax": 15,
+          "targetReps": "4x10-15 y 1x10-15 + descendente",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Última serie con descendente: al terminar, sin descanso, baja el peso un 20-30% y sigue al fallo; solo una bajada y solo en la última serie. Anotación del documento: 13x12. RIR 1-2.",
+          "setTypes": [
+            "normal",
+            "normal",
+            "normal",
+            "normal",
+            "drop"
+          ]
+        },
+        {
+          "id": "f2-jue-elevaciones-laterales-polea",
+          "name": "Elevaciones laterales de hombro en polea baja",
+          "muscle": "Deltoides lateral",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 15,
+          "targetReps": "3x10-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "Anotación del documento: 12x10. RIR 1-2."
+        },
+        {
+          "id": "f2-jue-pajaros-maquina",
+          "name": "Pájaros / elevaciones posteriores de hombro en máquina",
+          "muscle": "Deltoides posterior",
+          "sets": 4,
+          "repsMin": 15,
+          "repsMax": 20,
+          "targetReps": "4x15-20",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        }
+      ]
+    },
+    {
+      "id": "fase2-viernes",
+      "name": "Fase 2 · Viernes",
+      "subtitle": "Viernes · Espalda, bíceps y abdomen",
+      "dayOfWeek": 5,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-vie-dominadas-jalones-neutro",
+          "name": "Dominadas neutras o jalones al pecho agarre neutro",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "3x8-10",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-vie-remo-unilateral-neutro",
+          "name": "Remo con mancuerna o remo en máquina a 1 mano agarre neutro",
+          "muscle": "Dorsales",
+          "sets": 4,
+          "repsMin": 8,
+          "repsMax": 12,
+          "targetReps": "4x8-12",
+          "hasBackOff": false,
+          "restSecs": 120,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-vie-jalones-pecho-prono",
+          "name": "Jalones al pecho agarre prono",
+          "muscle": "Dorsales",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-vie-remo-t",
+          "name": "Remo T o remo en punta",
+          "muscle": "Espalda alta",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "2x8-10 y 1x12-15",
+          "hasBackOff": false,
+          "restSecs": 120,
+          "notes": "Dos bloques: 2 series de 8-10 y 1 serie de 12-15. RIR 1-2.",
+          "setReps": [
+            8,
+            8,
+            12
+          ]
+        },
+        {
+          "id": "f2-vie-curl-biceps-maquina",
+          "name": "Curl de bíceps en máquina",
+          "muscle": "Bíceps",
+          "sets": 4,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "4x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-vie-curl-martillo",
+          "name": "Curl martillo",
+          "muscle": "Bíceps",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-vie-crunch-maquina",
+          "name": "Crunch abdomen en máquina",
+          "muscle": "Abdominales",
+          "sets": 6,
+          "repsMin": 20,
+          "repsMax": 25,
+          "targetReps": "6x20-25",
+          "hasBackOff": false,
+          "restSecs": 45,
+          "notes": "Controlado, sin tirones."
+        },
+        {
+          "id": "f2-vie-planks",
+          "name": "Planks",
+          "muscle": "Abdominales",
+          "sets": 8,
+          "repsMin": 15,
+          "repsMax": 15,
+          "targetReps": "8x15 seg",
+          "hasBackOff": false,
+          "restSecs": 5,
+          "notes": "15 seg por microserie con 5 seg de pausa-descanso entre microseries. Registra los segundos en la casilla de reps."
+        },
+        {
+          "id": "f2-vie-extension-lumbar",
+          "name": "Extensión lumbar",
+          "muscle": "Lumbar",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "targetReps": "3x12-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        }
+      ]
+    },
+    {
+      "id": "fase2-sabado",
+      "name": "Fase 2 · Sábado",
+      "subtitle": "Sábado · Pierna y tríceps",
+      "dayOfWeek": 6,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-sab-curl-femoral-tumbado",
+          "name": "Curl femoral tumbado",
+          "muscle": "Isquiotibiales",
+          "sets": 3,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "3x8-10",
+          "hasBackOff": false,
+          "restSecs": 120,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-sab-hip-thrust",
+          "name": "Hip thrust (o peso muerto rumano si no te gusta)",
+          "muscle": "Glúteos",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-sab-extension-cuadriceps",
+          "name": "Extensión de cuádriceps",
+          "muscle": "Cuádriceps",
+          "sets": 4,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "4x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-sab-sentadilla-hack",
+          "name": "Sentadilla hack",
+          "muscle": "Cuádriceps",
+          "sets": 2,
+          "repsMin": 8,
+          "repsMax": 10,
+          "targetReps": "2x8-10",
+          "hasBackOff": false,
+          "restSecs": 180,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-sab-extension-triceps-overhead",
+          "name": "Extensión de tríceps en polea por encima de la cabeza",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 15,
+          "targetReps": "3x10-15",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        },
+        {
+          "id": "f2-sab-fondos-press-cerrado",
+          "name": "Fondos de tríceps o press cerrado de tríceps",
+          "muscle": "Tríceps",
+          "sets": 3,
+          "repsMin": 10,
+          "repsMax": 12,
+          "targetReps": "3x10-12",
+          "hasBackOff": false,
+          "restSecs": 90,
+          "notes": "RIR 1-2."
+        }
+      ]
+    },
+    {
+      "id": "fase2-domingo-cardio",
+      "name": "Fase 2 · Domingo cardio",
+      "subtitle": "Domingo · 30 min cardio",
+      "dayOfWeek": 0,
+      "notes": "Fase 2. Calienta antes de entrenar para entrar en calor y evitar lesiones. Pasos diarios: 9-10 mil los días de pesas, 11-12 mil los días de descanso de pesas. Cardio en días de pesas: 2 de los 5 días, 15 min de intervalos al terminar las pesas (1 min ritmo moderado + 1 min ritmo alto), sin molestias ni sobrecargas; recomendado bici de spinning, controla la rodilla (también elíptica o cinta en inclinación). Los otros 3 días, descanso de cardio. Descansos entre series: ejercicios básicos, completos, lo que necesites; resto hasta 8 reps, 90-120 seg; más de 8 reps, 60-90 seg; abdomen, 30-45 seg. RIR 1-2 como norma (cerca del fallo sin llegar; llegar solo en alguna serie puntual). Respeta el orden de los ejercicios. En básicos, 2-4 series de aproximación de 4-12 reps sin acercarte al fallo.",
+      "exercises": [
+        {
+          "id": "f2-dom-cardio-30",
+          "name": "Cardio 30 min",
+          "muscle": "Cardiovascular",
+          "sets": 1,
+          "repsMin": 30,
+          "repsMax": 30,
+          "targetReps": "30 min",
+          "hasBackOff": false,
+          "restSecs": 30,
+          "notes": "30 min de cardio. Día de descanso de pesas: objetivo 11-12 mil pasos. Hazlo de una forma que no te produzca molestias ni sobrecargas (bici de spinning recomendada, controla la rodilla; también elíptica o caminando en inclinación en cinta). Puedes registrarlo también con el botón Registrar Cardio."
+        }
+      ]
     }
   ]
 }
