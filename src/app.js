@@ -4781,8 +4781,8 @@
     if (!root) return;
     const bloque = DIETA_BLOQUES.find((b) => b.id === grupo);
     root.innerHTML = `
-      <div class="picker-overlay" id="dieta-picker-overlay">
-        <div class="picker-sheet" role="dialog" aria-modal="true" aria-label="Añadir alimento">
+      <div class="picker-overlay dieta-picker-overlay" id="dieta-picker-overlay">
+        <div class="picker-sheet dieta-picker-sheet" role="dialog" aria-modal="true" aria-label="Añadir alimento">
           <div class="picker-handle"></div>
           <div class="picker-title">
             <h3>${bloque ? `Añadir ${bloque.name.toLowerCase()}` : "Añadir cualquier alimento"}</h3>
@@ -4795,7 +4795,27 @@
           <button type="button" class="btn btn-ghost btn-block" id="dieta-picker-close">Cerrar</button>
         </div>
       </div>`;
+    // En iPhone el teclado tapa la parte baja de la hoja: se ata el overlay
+    // a la zona visible real (visualViewport) para que las opciones queden
+    // siempre por encima del teclado, también cuando quedan 1 o 2.
+    const overlay = $("#dieta-picker-overlay", root);
+    const vv = window.visualViewport;
+    const ajustarAlTeclado = () => {
+      if (!vv || !overlay) return;
+      overlay.style.top = `${vv.offsetTop}px`;
+      overlay.style.height = `${vv.height}px`;
+      overlay.style.bottom = "auto";
+    };
+    if (vv) {
+      vv.addEventListener("resize", ajustarAlTeclado);
+      vv.addEventListener("scroll", ajustarAlTeclado);
+      ajustarAlTeclado();
+    }
     const close = () => {
+      if (vv) {
+        vv.removeEventListener("resize", ajustarAlTeclado);
+        vv.removeEventListener("scroll", ajustarAlTeclado);
+      }
       dietaPicker = null;
       root.innerHTML = "";
     };
@@ -4819,9 +4839,15 @@
       });
     };
     bind();
-    $("#dieta-picker-busqueda", root).oninput = (ev) => {
+    const busquedaInput = $("#dieta-picker-busqueda", root);
+    busquedaInput.onfocus = ajustarAlTeclado;
+    busquedaInput.oninput = (ev) => {
       dietaPicker.busqueda = ev.target.value;
-      $("#dieta-picker-list", root).innerHTML = dietaPickerListaHtml();
+      const lista = $("#dieta-picker-list", root);
+      lista.innerHTML = dietaPickerListaHtml();
+      const scroll = $(".picker-list", lista);
+      if (scroll) scroll.scrollTop = 0;
+      ajustarAlTeclado();
       bind();
     };
     $("#dieta-picker-overlay", root).onclick = (e) => {
