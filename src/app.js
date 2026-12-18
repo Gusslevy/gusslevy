@@ -1382,6 +1382,29 @@
     }
   }
 
+  // El entreno en curso se guarda conforme se escribe/marca; ir para atrás
+  // (flecha, cambiar de programa, pestañas, salir de la app) nunca lo borra.
+  // Solo se descarta al terminarlo o con el botón Descartar confirmado.
+  function persistActiveSession() {
+    if (store && store.activeSession) saveStore();
+  }
+
+  // Vuelca a la sesión lo que haya en pantalla sin confirmar (campo a medio
+  // escribir o vaciado) y guarda. Silencioso: sin avisos al navegar.
+  function flushSessionInputs() {
+    const sess = store && store.activeSession;
+    if (!sess) return;
+    if (typeof document !== "undefined") {
+      document.querySelectorAll(".hevy-table-input").forEach((input) => {
+        commitHevyInput(input.dataset.ex, Number(input.dataset.set), input.dataset.field, input.value, { silent: true });
+      });
+      document.querySelectorAll(".hevy-notes-input").forEach((tx) => {
+        if (sess.exercises[tx.dataset.ex]) sess.exercises[tx.dataset.ex].notes = tx.value;
+      });
+    }
+    saveStore();
+  }
+
   function loadDietPrefs() {
     try {
       const optRaw = localStorage.getItem(DIET_OPTION_KEY);
@@ -1748,7 +1771,9 @@
       if (document.visibilityState === "visible" && typeof store !== "undefined" && store && store.activeSession) {
         requestScreenWakeLock();
       }
+      if (document.visibilityState === "hidden") flushSessionInputs();
     });
+    window.addEventListener("pagehide", () => flushSessionInputs());
   }
 
   function unlockAudio() {
@@ -2285,6 +2310,7 @@
         saveStore();
       }
       selectedRoutineId = routineId;
+      selectedProgramId = programIdForRoutine(routineId);
       selectedExerciseId =
         store.activeSession.currentExId ||
         (routines.find((r) => r.id === routineId) || {}).exercises?.[0]?.id ||
@@ -2324,6 +2350,7 @@
     };
     saveStore();
     selectedRoutineId = routineId;
+    selectedProgramId = programIdForRoutine(routineId);
     selectedExerciseId = store.activeSession.currentExId;
     selectedSetByExercise = {};
     requestScreenWakeLock();
@@ -2936,6 +2963,7 @@
       resume.onclick = () => {
         tab = "entreno";
         selectedRoutineId = active.routineId;
+        selectedProgramId = programIdForRoutine(active.routineId);
         selectedExerciseId = active.currentExId || null;
         view = "session";
         render();
@@ -3048,6 +3076,11 @@
     },
   ];
 
+  function programIdForRoutine(routineId) {
+    const pr = PROGRAMS.find((p) => p.routineIds.includes(routineId));
+    return pr ? pr.id : null;
+  }
+
   function programRoutines(program) {
     return program.routineIds
       .map((id) => routines.find((r) => r.id === id))
@@ -3123,6 +3156,7 @@
       `;
       $$(".program-card", main).forEach((el) => {
         el.onclick = () => {
+          persistActiveSession();
           selectedProgramId = el.dataset.program;
           render();
         };
@@ -3131,6 +3165,7 @@
       // Dentro de un programa: solo sus rutinas, con vuelta clara a elegir otro.
       setTopbar("Entreno", program.name, {
         back: () => {
+          persistActiveSession();
           selectedProgramId = null;
           render();
         },
@@ -3145,6 +3180,7 @@
         ${cardioBannerHtml}
       `;
       $("#btn-change-program", main).onclick = () => {
+        persistActiveSession();
         selectedProgramId = null;
         render();
       };
@@ -3309,13 +3345,21 @@
     return `${rem}s`;
   }
 
-  function commitHevyInput(exId, setIdx, field, rawValue) {
+  function commitHevyInput(exId, setIdx, field, rawValue, opts = {}) {
     const sess = store.activeSession;
     if (!sess || !sess.exercises[exId] || !sess.exercises[exId].sets[setIdx]) return false;
     const set = sess.exercises[exId].sets[setIdx];
+    // Vaciar el campo también se guarda (queda sin valor), no resucita el anterior.
+    if (String(rawValue ?? "").trim() === "") {
+      set[field] = null;
+      if (field === "weight") set.autoWeight = false;
+      saveStore();
+      refreshLiveStatsDom();
+      return true;
+    }
     const parsed = validateLiveValue(field, rawValue);
     if (!parsed.ok) {
-      toast(liveValueError(field));
+      if (!opts.silent) toast(liveValueError(field));
       return false;
     }
     set[field] = parsed.value;
@@ -3442,6 +3486,8 @@
       }
     }
 
+    // Guardar también el PR y el peso/reps precargados en la siguiente serie.
+    saveStore();
     refreshLiveStatsDom();
     updateChipDoneState(exId);
     toast("Serie completada ✓");
@@ -3743,12 +3789,18 @@
     updateLiveDuration();
     wireRestBanner(main);
 
-    // Minimize / back to entreno
+    // Minimize / back to entreno: el entreno queda guardado tal cual y se
+    // aterriza en la lista de su programa, con su progreso en la tarjeta.
     const backBtn = $("#hevy-btn-back", main);
     if (backBtn) {
       backBtn.onclick = () => {
+        flushSessionInputs();
         stopLiveDurationTimer();
         setLiveMode(false);
+        if (store.activeSession) {
+          selectedProgramId = programIdForRoutine(store.activeSession.routineId);
+        }
+        selectedRoutineId = null;
         view = "entreno";
         tab = "entreno";
         render();
@@ -3976,7 +4028,7 @@
       });
 
       input.addEventListener("input", () => {
-        commitHevyInput(exId, setIdx, field, input.value);
+        commitHevyInput(exId, setIdx, field, input.value, { silent: true });
       });
 
       input.addEventListener("blur", () => {
@@ -4114,6 +4166,7 @@
     `;
 
     const goBack = () => {
+      persistActiveSession();
       view = "session";
       render();
     };
@@ -4814,6 +4867,8 @@
 
   // ——— Tabs ———
   function switchTab(name) {
+    // Cambiar de pestaña nunca descarta el entreno: se guarda lo de pantalla.
+    flushSessionInputs();
     stopLiveDurationTimer();
     tab = name;
     selectedExerciseId = null;
@@ -4821,14 +4876,13 @@
       view = "hoy";
       selectedRoutineId = null;
     } else if (name === "entreno") {
-      if (store.activeSession && selectedRoutineId === store.activeSession.routineId) {
-        view = "session";
-      } else {
-        // A elegir programa; el entreno en curso se marca en su programa.
-        view = "entreno";
-        selectedRoutineId = null;
-        selectedProgramId = null;
-      }
+      view = "entreno";
+      selectedRoutineId = null;
+      // Con entreno en curso se entra a su programa (tarjeta con progreso,
+      // tocarla lo restaura tal cual); sin entreno, a elegir programa.
+      selectedProgramId = store.activeSession
+        ? programIdForRoutine(store.activeSession.routineId)
+        : null;
     } else if (name === "comer") {
       view = "comer";
       selectedRoutineId = null;
