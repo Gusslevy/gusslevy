@@ -1346,6 +1346,7 @@
   let tab = "hoy";
   let view = "hoy"; // hoy | entreno | session | exercise | summary | comer | revision
   let selectedRoutineId = null;
+  let selectedProgramId = null; // gustavo | karla | gustavo-en-paro | null = elegir programa
   let selectedExerciseId = null;
   // Set on screen per exercise during a live session (falls back to first incomplete).
   let selectedSetByExercise = {};
@@ -2958,6 +2959,7 @@
       cta.onclick = () => {
         tab = "entreno";
         view = "entreno";
+        selectedProgramId = null;
         render();
       };
     }
@@ -3000,11 +3002,84 @@
     return { nombre: label, kcal: opt.kcal };
   }
 
-  // ——— Entreno (routine list) ———
+  // ——— Entreno (programas y lista de rutinas) ———
+  // Tres programas de Gus: solo agrupan las rutinas existentes, sin cambiar ids ni datos.
+  const PROGRAMS = [
+    {
+      id: "gustavo",
+      name: "Gustavo",
+      emoji: "🏋️",
+      detail: "Tirón · Empuje · Pierna A · Torso · Pierna B",
+      routineIds: [
+        "tiron-lunes",
+        "empuje-martes",
+        "pierna-a-miercoles",
+        "torso-viernes",
+        "pierna-b-sabado",
+      ],
+    },
+    {
+      id: "karla",
+      name: "Karla",
+      emoji: "🍑",
+      detail: "Glúteo · Torso · Cuádriceps · Torso y Core · Glúteo y Pierna",
+      routineIds: [
+        "gluteo-cadena-posterior-lunes",
+        "torso-estetico-brazos-martes",
+        "cuadriceps-gluteo-miercoles",
+        "torso-funcional-core-jueves",
+        "gluteo-maximo-pierna-viernes",
+      ],
+    },
+    {
+      id: "gustavo-en-paro",
+      name: "Gustavo en Paro",
+      emoji: "🔥",
+      detail: "Fase 2 · 5 días de pesas y 2 de cardio",
+      routineIds: [
+        "fase2-lunes",
+        "fase2-martes",
+        "fase2-miercoles-cardio",
+        "fase2-jueves",
+        "fase2-viernes",
+        "fase2-sabado",
+        "fase2-domingo-cardio",
+      ],
+    },
+  ];
+
+  function programRoutines(program) {
+    return program.routineIds
+      .map((id) => routines.find((r) => r.id === id))
+      .filter(Boolean);
+  }
+
+  function routineCardHtml(r, active) {
+    const series = totalSeries(r);
+    const isActive = active && active.routineId === r.id;
+    let progressHtml = "";
+    if (isActive) {
+      const prog = sessionProgress(active, r);
+      progressHtml = `<span class="badge">${prog.done}/${prog.total} series</span>`;
+    }
+    return `
+      <div class="card card-clickable routine-card" data-id="${r.id}">
+        <div class="card-row">
+          <div class="card-icon">${routineEmoji(r.id)}</div>
+          <div class="card-body">
+            <h3>${escapeHtml(r.name)} ${isActive ? progressHtml : ""}</h3>
+            <p>${escapeHtml(r.subtitle || "")} · ${r.exercises.length} ejercicios · ${series} series</p>
+            ${r.notes ? `<p style="font-size:0.78rem;margin-top:6px">${escapeHtml(r.notes)}</p>` : ""}
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>`;
+  }
+
   function renderEntreno(main) {
-    setTopbar("Entreno", "Tus rutinas");
     const active = store.activeSession;
     const isCardioDay = [0, 4].includes(new Date().getDay());
+    const program = PROGRAMS.find((pr) => pr.id === selectedProgramId) || null;
 
     const cardioBannerHtml = `
       <div class="card card-clickable cardio-card" id="btn-cardio-logger" style="margin-bottom:14px">
@@ -3019,41 +3094,66 @@
       </div>
     `;
 
-    const cards = routines
-      .map((r) => {
-        const series = totalSeries(r);
-        const isActive = active && active.routineId === r.id;
-        let progressHtml = "";
-        if (isActive) {
-          const prog = sessionProgress(active, r);
-          progressHtml = `<span class="badge">${prog.done}/${prog.total} series</span>`;
-        }
+    if (!program) {
+      // Primero: elegir programa con un botón grande por nombre.
+      setTopbar("Entreno", "Elige programa");
+      const programCards = PROGRAMS.map((pr) => {
+        const list = programRoutines(pr);
+        const hasActive = active && pr.routineIds.includes(active.routineId);
         return `
-          <div class="card card-clickable routine-card" data-id="${r.id}">
+          <button type="button" class="card card-clickable program-card" data-program="${pr.id}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
             <div class="card-row">
-              <div class="card-icon">${routineEmoji(r.id)}</div>
+              <div class="card-icon">${pr.emoji}</div>
               <div class="card-body">
-                <h3>${escapeHtml(r.name)} ${isActive ? progressHtml : ""}</h3>
-                <p>${escapeHtml(r.subtitle || "")} · ${r.exercises.length} ejercicios · ${series} series</p>
-                ${r.notes ? `<p style="font-size:0.78rem;margin-top:6px">${escapeHtml(r.notes)}</p>` : ""}
+                <h3>${escapeHtml(pr.name)} ${hasActive ? `<span class="badge">En curso</span>` : ""}</h3>
+                <p>${list.length} días · ${escapeHtml(pr.detail)}</p>
               </div>
               <span class="chevron">›</span>
             </div>
-          </div>`;
-      })
-      .join("");
-
-    main.innerHTML = `
-      ${cardioBannerHtml}
-      ${active ? `<p class="section-label">En curso</p>` : ""}
-      <p class="section-label">${active ? "Todas" : "Rutinas"}</p>
-      ${cards}
-    `;
+          </button>`;
+      }).join("");
+      // Red de seguridad: ninguna rutina queda inalcanzable si algún día se añade una nueva.
+      const grouped = new Set(PROGRAMS.flatMap((pr) => pr.routineIds));
+      const orphans = routines.filter((r) => !grouped.has(r.id));
+      main.innerHTML = `
+        <p class="section-label">Programas</p>
+        ${programCards}
+        ${orphans.length ? `<p class="section-label">Otras rutinas</p>${orphans.map((r) => routineCardHtml(r, active)).join("")}` : ""}
+        ${cardioBannerHtml}
+      `;
+      $$(".program-card", main).forEach((el) => {
+        el.onclick = () => {
+          selectedProgramId = el.dataset.program;
+          render();
+        };
+      });
+    } else {
+      // Dentro de un programa: solo sus rutinas, con vuelta clara a elegir otro.
+      setTopbar("Entreno", program.name, {
+        back: () => {
+          selectedProgramId = null;
+          render();
+        },
+      });
+      const cards = programRoutines(program)
+        .map((r) => routineCardHtml(r, active))
+        .join("");
+      main.innerHTML = `
+        <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">‹ Cambiar de programa</button>
+        <p class="section-label">${escapeHtml(program.name)}</p>
+        ${cards}
+        ${cardioBannerHtml}
+      `;
+      $("#btn-change-program", main).onclick = () => {
+        selectedProgramId = null;
+        render();
+      };
+    }
 
     const cardioBtn = $("#btn-cardio-logger", main);
     if (cardioBtn) cardioBtn.onclick = () => openCardioLoggerModal();
 
-    $$(".routine-card").forEach((el) => {
+    $$(".routine-card", main).forEach((el) => {
       el.onclick = () => startSession(el.dataset.id);
     });
   }
@@ -4723,13 +4823,11 @@
     } else if (name === "entreno") {
       if (store.activeSession && selectedRoutineId === store.activeSession.routineId) {
         view = "session";
-      } else if (store.activeSession) {
-        // Stay on list but could resume
-        view = "entreno";
-        selectedRoutineId = null;
       } else {
+        // A elegir programa; el entreno en curso se marca en su programa.
         view = "entreno";
         selectedRoutineId = null;
+        selectedProgramId = null;
       }
     } else if (name === "comer") {
       view = "comer";
