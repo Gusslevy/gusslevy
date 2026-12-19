@@ -474,6 +474,16 @@ body { overflow: hidden; }
   gap: 6px;
   padding-bottom: 4px;
 }
+/* Buscador del constructor de dieta: la hoja vive dentro de la zona visible
+   (por encima del teclado del iPhone) y la lista se desplaza sin tapar
+   el buscador ni el botón Cerrar. */
+.dieta-picker-sheet { max-height: 100%; }
+#dieta-picker-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dieta-picker-sheet .picker-list { min-height: 0; }
 .picker-item {
   display: flex;
   align-items: center;
@@ -2426,3 +2436,37 @@ body { overflow: hidden; }
 }
 .calc-cat-desc { padding: 0 16px 12px; font-size: 0.8rem; color: var(--text-muted); }
 .calc-active { background: var(--accent-soft); }
+
+/* ——— Dieta (constructor por perfil) ——— */
+.dieta-perfil-activa { outline: 2px solid var(--accent); }
+.dieta-total-dia { position: sticky; bottom: 84px; z-index: 5; }
+.dieta-comida-header { align-items: center; gap: 8px; }
+.dieta-comida-nombre {
+  flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; font-weight: 700;
+  background: transparent; color: var(--text); border: none; padding: 2px 0;
+}
+.dieta-comida-nombre:focus { outline: 1px solid var(--border); border-radius: 6px; }
+.dieta-comida-total { padding: 0 16px 10px; color: var(--accent); font-weight: 650; font-size: 0.88rem; }
+.dieta-bloque { border-top: 1px solid var(--border-soft); }
+.dieta-bloque-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; font-weight: 650; font-size: 0.92rem;
+}
+.dieta-item .food-main { align-items: center; }
+.dieta-quitar {
+  background: none; border: none; color: var(--text-muted); font-size: 1rem;
+  padding: 4px 8px; cursor: pointer; flex-shrink: 0;
+}
+.dieta-cantidad { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.dieta-cantidad input {
+  width: 110px; font-size: 1.05rem; font-weight: 700; text-align: center;
+  background: var(--bg-elevated); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px;
+}
+.dieta-cantidad span { color: var(--text-muted); font-weight: 650; }
+.dieta-nombre-input {
+  width: 100%; box-sizing: border-box; font-size: 1rem;
+  background: var(--bg-elevated); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 12px;
+}
+.dieta-guardada-acciones { display: flex; gap: 8px; padding: 0 16px 14px; }

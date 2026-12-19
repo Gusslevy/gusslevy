@@ -1344,7 +1344,7 @@
 
   // Navigation
   let tab = "hoy";
-  let view = "hoy"; // hoy | entreno | session | exercise | summary | comer | revision
+  let view = "hoy"; // hoy | entreno | session | exercise | summary | comer | dieta
   let selectedRoutineId = null;
   let selectedProgramId = null; // gustavo | karla | gustavo-en-paro | null = elegir programa
   let selectedExerciseId = null;
@@ -2794,7 +2794,6 @@
     const isLive =
       view === "session" || view === "exercise" || view === "summary";
     setLiveMode(isLive && !!store.activeSession);
-    setRevisionMode(view === "revision" && !(isLive && store.activeSession));
     switch (view) {
       case "hoy":
         renderHoy(main);
@@ -2818,8 +2817,8 @@
       case "alimentos":
         renderAlimentos(main);
         break;
-      case "revision":
-        renderRevision(main);
+      case "dieta":
+        renderDieta(main);
         break;
       default:
         renderHoy(main);
@@ -2940,18 +2939,18 @@
         <div class="card-row">
           <div class="card-icon">🍽️</div>
           <div class="card-body">
-            <h3>Ver dieta</h3>
+            <h3>Dieta oficial</h3>
             <p>Desayuno · Almuerzo · Cena · ${sumSelectedKcal()} kcal</p>
           </div>
           <span class="chevron">›</span>
         </div>
       </div>
-      <div class="card card-clickable" id="quick-revision">
+      <div class="card card-clickable" id="quick-dieta">
         <div class="card-row">
-          <div class="card-icon">📈</div>
+          <div class="card-icon">🥗</div>
           <div class="card-body">
-            <h3>Revisión</h3>
-            <p>${store.history.length} ${store.history.length === 1 ? "sesión" : "sesiones"} guardada${store.history.length === 1 ? "" : "s"}</p>
+            <h3>Mi dieta</h3>
+            <p>Crea y guarda la dieta de Gustavo o de Karla</p>
           </div>
           <span class="chevron">›</span>
         </div>
@@ -3000,9 +2999,9 @@
       view = "comer";
       render();
     };
-    $("#quick-revision").onclick = () => {
-      tab = "revision";
-      view = "revision";
+    $("#quick-dieta").onclick = () => {
+      tab = "dieta";
+      view = "dieta";
       render();
     };
   }
@@ -4571,7 +4570,566 @@
     });
   }
 
-  // ——— Revisión ———
+  // ——— Dieta (constructor por perfil; no toca la zona Comer) ———
+  // Cada perfil (Gustavo/Karla) crea su dieta con los 227 alimentos de la
+  // biblioteca. Todo vive en localStorage de este dispositivo: guardado
+  // automático conforme se toca y copias con nombre con «Guardar dieta».
+  const MI_DIETA_KEY = "gus-fitness-mi-dieta-v1";
+  const DIETA_PERFILES = [
+    { id: "gustavo", name: "Gustavo" },
+    { id: "karla", name: "Karla" },
+  ];
+  const DIETA_BLOQUES = [
+    { id: "hidratos", name: "Hidratos", emoji: "🍚" },
+    { id: "proteina", name: "Proteína", emoji: "🍗" },
+    { id: "grasa", name: "Grasa", emoji: "🥑" },
+    { id: "fruta", name: "Fruta", emoji: "🍎" },
+    { id: "verdura", name: "Verdura", emoji: "🥦" },
+    { id: "extra", name: "Extra", emoji: "🧂" },
+  ];
+  // Clasificación de los 227 por su número en la tabla, sin solapes:
+  // Proteína 38 · Hidratos 33 · Grasa 34 · Fruta 26 · Verdura 30 · Extra 66.
+  const DIETA_GRUPOS_NUM = {
+    proteina: [[1, 24], [31, 42], [102, 102], [181, 181]],
+    hidratos: [[25, 30], [51, 70], [72, 77], [123, 123]],
+    grasa: [[78, 103], [163, 164], [172, 172], [176, 178], [182, 182], [185, 185], [191, 191]],
+    fruta: [[134, 159]],
+    verdura: [[71, 71], [104, 122], [124, 133]],
+  };
+  // Alcohol y refrescos: ocultos en el constructor, siguen en la calculadora.
+  const DIETA_OCULTOS_NUM = [[200, 209], [214, 219]];
+
+  function dietaEnRangos(num, rangos) {
+    return rangos.some(([a, b]) => num >= a && num <= b);
+  }
+  function dietaGrupoDe(food) {
+    for (const [grupo, rangos] of Object.entries(DIETA_GRUPOS_NUM)) {
+      if (dietaEnRangos(food.numero, rangos)) return grupo;
+    }
+    return "extra";
+  }
+  function dietaOculto(food) {
+    return dietaEnRangos(food.numero, DIETA_OCULTOS_NUM);
+  }
+
+  let miDieta = null; // { perfil, perfiles: { gustavo: {actual, guardadas}, karla: {...} } }
+  let dietaPicker = null; // { mealId, grupo|null = cualquier alimento, busqueda }
+
+  function dietaComidasBase() {
+    return ["Desayuno", "Almuerzo", "Merienda", "Cena"].map((nombre) => ({
+      id: dietaUid(),
+      nombre,
+      items: [],
+    }));
+  }
+  function dietaUid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  function dietaPerfilBase() {
+    return { actual: { nombre: "", comidas: dietaComidasBase() }, guardadas: [] };
+  }
+  function dietaSanitizeComidas(comidas) {
+    if (!Array.isArray(comidas)) return dietaComidasBase();
+    const bloques = new Set(DIETA_BLOQUES.map((b) => b.id));
+    return comidas.slice(0, 12).map((c) => ({
+      id: typeof c.id === "string" && c.id ? c.id : dietaUid(),
+      nombre: typeof c.nombre === "string" ? c.nombre.slice(0, 60) : "Comida",
+      items: (Array.isArray(c.items) ? c.items : [])
+        .filter((i) => i && typeof i.alimentoId === "string")
+        .map((i) => ({
+          uid: typeof i.uid === "string" && i.uid ? i.uid : dietaUid(),
+          alimentoId: i.alimentoId,
+          grupo: bloques.has(i.grupo) ? i.grupo : "extra",
+          cantidad:
+            Number.isFinite(Number(i.cantidad)) && Number(i.cantidad) >= 0
+              ? Number(i.cantidad)
+              : 0,
+        })),
+    }));
+  }
+  function loadMiDieta() {
+    miDieta = {
+      perfil: "gustavo",
+      perfiles: { gustavo: dietaPerfilBase(), karla: dietaPerfilBase() },
+    };
+    try {
+      const raw = localStorage.getItem(MI_DIETA_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && DIETA_PERFILES.some((p) => p.id === parsed.perfil)) {
+        miDieta.perfil = parsed.perfil;
+      }
+      for (const p of DIETA_PERFILES) {
+        const saved = parsed && parsed.perfiles && parsed.perfiles[p.id];
+        if (!saved) continue;
+        miDieta.perfiles[p.id] = {
+          actual: {
+            nombre:
+              saved.actual && typeof saved.actual.nombre === "string"
+                ? saved.actual.nombre.slice(0, 80)
+                : "",
+            comidas: dietaSanitizeComidas(saved.actual && saved.actual.comidas),
+          },
+          guardadas: (Array.isArray(saved.guardadas) ? saved.guardadas : [])
+            .filter((g) => g && typeof g.nombre === "string")
+            .map((g) => ({
+              id: typeof g.id === "string" && g.id ? g.id : dietaUid(),
+              nombre: g.nombre.slice(0, 80),
+              guardadaEn: typeof g.guardadaEn === "string" ? g.guardadaEn : "",
+              comidas: dietaSanitizeComidas(g.comidas),
+            })),
+        };
+      }
+    } catch (e) {
+      console.warn("No se pudo cargar Mi dieta", e);
+    }
+  }
+  function saveMiDieta() {
+    try {
+      localStorage.setItem(MI_DIETA_KEY, JSON.stringify(miDieta));
+    } catch (e) {
+      console.warn("No se pudo guardar Mi dieta", e);
+      toast("Error al guardar la dieta. Espacio de almacenamiento lleno.");
+    }
+  }
+  function dietaPerfilActual() {
+    return miDieta.perfiles[miDieta.perfil];
+  }
+  function dietaFoodById(id) {
+    for (const { food } of calcTodos()) if (food.id === id) return food;
+    return null;
+  }
+  function dietaItemMacros(food, cantidad) {
+    const factor = food.porcion ? cantidad / food.porcion : 0;
+    return {
+      kcal: (food.kcal || 0) * factor,
+      hidratos: (food.carbohidratos || 0) * factor,
+      proteina: (food.proteinas || 0) * factor,
+      grasa: (food.grasas || 0) * factor,
+    };
+  }
+  function dietaTotales(comidas) {
+    const t = { kcal: 0, hidratos: 0, proteina: 0, grasa: 0 };
+    for (const comida of comidas) {
+      for (const item of comida.items) {
+        const food = dietaFoodById(item.alimentoId);
+        if (!food) continue;
+        const m = dietaItemMacros(food, item.cantidad);
+        t.kcal += m.kcal;
+        t.hidratos += m.hidratos;
+        t.proteina += m.proteina;
+        t.grasa += m.grasa;
+      }
+    }
+    return t;
+  }
+  function dietaTotalesTexto(t, largo) {
+    const kcal = `${fmtCalc(t.kcal, 0)} kcal`;
+    if (largo) {
+      return `${kcal} · Hidratos ${fmtCalc(t.hidratos, 1)} g · Proteína ${fmtCalc(t.proteina, 1)} g · Grasa ${fmtCalc(t.grasa, 1)} g`;
+    }
+    return `${kcal} · H ${fmtCalc(t.hidratos, 1)} g · P ${fmtCalc(t.proteina, 1)} g · G ${fmtCalc(t.grasa, 1)} g`;
+  }
+  function dietaRefrescarTotales(main) {
+    const perfil = dietaPerfilActual();
+    const dia = $("#dieta-total-dia", main);
+    if (dia) dia.textContent = dietaTotalesTexto(dietaTotales(perfil.actual.comidas), true);
+    for (const comida of perfil.actual.comidas) {
+      const el = $(`[data-dieta-total="${comida.id}"]`, main);
+      if (el) el.textContent = dietaTotalesTexto(dietaTotales([comida]), false);
+    }
+  }
+
+  function dietaPickerListaHtml() {
+    const terms = calcNorm(dietaPicker.busqueda.trim()).split(/\s+/).filter(Boolean);
+    const foods = calcTodos()
+      .map((t) => t.food)
+      .filter((f) => !dietaOculto(f))
+      .filter((f) => !dietaPicker.grupo || dietaGrupoDe(f) === dietaPicker.grupo)
+      .filter((f) => {
+        if (!terms.length) return true;
+        const texto = calcNorm(`${f.nombre} ${f.estado || ""} ${f.numero || ""}`);
+        return terms.every((t) => texto.includes(t));
+      });
+    const LIMITE = 60;
+    const mostrados = foods.slice(0, LIMITE);
+    if (!mostrados.length) {
+      return `<div class="empty-state"><p>Sin resultados para «${escapeHtml(dietaPicker.busqueda)}».</p></div>`;
+    }
+    const items = mostrados
+      .map(
+        (food) => `
+        <button type="button" class="picker-item" data-dieta-pick="${escapeHtml(food.id)}">
+          <div class="picker-item-main">
+            <span class="picker-item-name">${escapeHtml(food.nombre)}</span>
+            ${dietaPicker.grupo ? "" : `<span class="picker-badge">${escapeHtml(DIETA_BLOQUES.find((b) => b.id === dietaGrupoDe(food)).name)}</span>`}
+          </div>
+          <span class="picker-item-qty">${fmtCalc(food.kcal, 0)} kcal / ${escapeHtml(food.porcionTexto)}</span>
+        </button>`
+      )
+      .join("");
+    const nota =
+      foods.length > LIMITE
+        ? `<p class="calc-per100">Mostrando ${LIMITE} de ${foods.length}. Busca por nombre para acotar.</p>`
+        : "";
+    return `<div class="picker-list">${items}</div>${nota}`;
+  }
+
+  function openDietaPicker(main, mealId, grupo) {
+    dietaPicker = { mealId, grupo, busqueda: "" };
+    const root = $("#dieta-picker-root", main);
+    if (!root) return;
+    const bloque = DIETA_BLOQUES.find((b) => b.id === grupo);
+    root.innerHTML = `
+      <div class="picker-overlay dieta-picker-overlay" id="dieta-picker-overlay">
+        <div class="picker-sheet dieta-picker-sheet" role="dialog" aria-modal="true" aria-label="Añadir alimento">
+          <div class="picker-handle"></div>
+          <div class="picker-title">
+            <h3>${bloque ? `Añadir ${bloque.name.toLowerCase()}` : "Añadir cualquier alimento"}</h3>
+            <p class="text-muted">Toca un alimento para añadirlo a la comida</p>
+          </div>
+          <div class="calc-search" style="margin:0 0 10px">
+            <input id="dieta-picker-busqueda" type="search" placeholder="Buscar alimento…" autocomplete="off" />
+          </div>
+          <div id="dieta-picker-list">${dietaPickerListaHtml()}</div>
+          <button type="button" class="btn btn-ghost btn-block" id="dieta-picker-close">Cerrar</button>
+        </div>
+      </div>`;
+    // En iPhone el teclado tapa la parte baja de la hoja: se ata el overlay
+    // a la zona visible real (visualViewport) para que las opciones queden
+    // siempre por encima del teclado, también cuando quedan 1 o 2.
+    const overlay = $("#dieta-picker-overlay", root);
+    const vv = window.visualViewport;
+    const ajustarAlTeclado = () => {
+      if (!vv || !overlay) return;
+      overlay.style.top = `${vv.offsetTop}px`;
+      overlay.style.height = `${vv.height}px`;
+      overlay.style.bottom = "auto";
+    };
+    if (vv) {
+      vv.addEventListener("resize", ajustarAlTeclado);
+      vv.addEventListener("scroll", ajustarAlTeclado);
+      ajustarAlTeclado();
+    }
+    const close = () => {
+      if (vv) {
+        vv.removeEventListener("resize", ajustarAlTeclado);
+        vv.removeEventListener("scroll", ajustarAlTeclado);
+      }
+      dietaPicker = null;
+      root.innerHTML = "";
+    };
+    const bind = () => {
+      $$("[data-dieta-pick]", root).forEach((btn) => {
+        btn.onclick = () => {
+          const food = dietaFoodById(btn.dataset.dietaPick);
+          const comida = dietaPerfilActual().actual.comidas.find((c) => c.id === mealId);
+          if (food && comida) {
+            comida.items.push({
+              uid: dietaUid(),
+              alimentoId: food.id,
+              grupo: grupo || dietaGrupoDe(food),
+              cantidad: food.porcion,
+            });
+            saveMiDieta();
+          }
+          close();
+          render();
+        };
+      });
+    };
+    bind();
+    const busquedaInput = $("#dieta-picker-busqueda", root);
+    busquedaInput.onfocus = ajustarAlTeclado;
+    busquedaInput.oninput = (ev) => {
+      dietaPicker.busqueda = ev.target.value;
+      const lista = $("#dieta-picker-list", root);
+      lista.innerHTML = dietaPickerListaHtml();
+      const scroll = $(".picker-list", lista);
+      if (scroll) scroll.scrollTop = 0;
+      ajustarAlTeclado();
+      bind();
+    };
+    $("#dieta-picker-overlay", root).onclick = (e) => {
+      if (e.target.id === "dieta-picker-overlay") close();
+    };
+    $("#dieta-picker-close", root).onclick = close;
+  }
+
+  function renderDieta(main) {
+    const perfilInfo = DIETA_PERFILES.find((p) => p.id === miDieta.perfil);
+    setTopbar("Dieta", `Dieta de ${perfilInfo.name}`);
+    if (!alimentos) {
+      main.innerHTML = `<div class="empty-state"><p>No se pudo cargar la biblioteca de alimentos. Recarga la página.</p></div>`;
+      return;
+    }
+    const perfil = dietaPerfilActual();
+    const actual = perfil.actual;
+
+    const perfilesHtml = DIETA_PERFILES.map((p) => {
+      const prog = PROGRAMS.find((pr) => pr.id === p.id);
+      const activa = p.id === miDieta.perfil;
+      return `
+        <button type="button" class="card card-clickable dieta-perfil ${activa ? "dieta-perfil-activa" : ""}" data-dieta-perfil="${p.id}" aria-pressed="${activa ? "true" : "false"}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
+          <div class="card-row">
+            <div class="card-icon"${prog && prog.photo ? ' style="overflow:hidden;padding:0"' : ""}>${prog && prog.photo ? `<img src="${prog.photo}" alt="" width="44" height="44" style="width:100%;height:100%;object-fit:cover;display:block" />` : "🥗"}</div>
+            <div class="card-body">
+              <h3>${escapeHtml(p.name)} ${activa ? '<span class="badge">En edición</span>' : ""}</h3>
+              <p>${miDieta.perfiles[p.id].guardadas.length} dieta${miDieta.perfiles[p.id].guardadas.length === 1 ? "" : "s"} guardada${miDieta.perfiles[p.id].guardadas.length === 1 ? "" : "s"}</p>
+            </div>
+            <span class="chevron">›</span>
+          </div>
+        </button>`;
+    }).join("");
+
+    const comidasHtml = actual.comidas
+      .map((comida) => {
+        const bloquesHtml = DIETA_BLOQUES.map((bloque) => {
+          const items = comida.items.filter((i) => i.grupo === bloque.id);
+          const itemsHtml = items
+            .map((item) => {
+              const food = dietaFoodById(item.alimentoId);
+              if (!food) return "";
+              const m = dietaItemMacros(food, item.cantidad);
+              return `
+              <li class="food-item dieta-item" data-dieta-item="${item.uid}">
+                <div class="food-main">
+                  <span class="food-name">${escapeHtml(food.nombre)}</span>
+                  <button type="button" class="dieta-quitar" data-dieta-quitar="${item.uid}" aria-label="Quitar ${escapeHtml(food.nombre)}">✕</button>
+                </div>
+                <div class="food-macro">${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""} · <span data-dieta-macros="${item.uid}">${dietaTotalesTexto(m, false)}</span></div>
+                <div class="dieta-cantidad">
+                  <input type="text" inputmode="decimal" autocomplete="off" data-dieta-cantidad="${item.uid}" value="${String(item.cantidad).replace(".", ",")}" aria-label="Cantidad de ${escapeHtml(food.nombre)}" />
+                  <span>${escapeHtml(food.unidadTexto || food.unidad)}</span>
+                </div>
+              </li>`;
+            })
+            .join("");
+          return `
+          <div class="dieta-bloque">
+            <div class="dieta-bloque-header">
+              <span>${bloque.emoji} ${bloque.name}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-dieta-add="${comida.id}:${bloque.id}">+ Añadir</button>
+            </div>
+            ${itemsHtml ? `<ul class="food-list">${itemsHtml}</ul>` : ""}
+          </div>`;
+        }).join("");
+        return `
+        <div class="meal-card dieta-comida" data-dieta-comida="${comida.id}">
+          <div class="meal-header dieta-comida-header">
+            <input type="text" class="dieta-comida-nombre" data-dieta-nombre="${comida.id}" value="${escapeHtml(comida.nombre)}" maxlength="60" aria-label="Nombre de la comida" />
+            <button type="button" class="dieta-quitar" data-dieta-quitar-comida="${comida.id}" aria-label="Quitar comida">✕</button>
+          </div>
+          <p class="dieta-comida-total" data-dieta-total="${comida.id}">${dietaTotalesTexto(dietaTotales([comida]), false)}</p>
+          ${bloquesHtml}
+          <div style="padding:10px 16px 14px">
+            <button type="button" class="btn btn-ghost btn-block" data-dieta-add-any="${comida.id}">+ Añadir cualquier alimento</button>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    const guardadasHtml = perfil.guardadas.length
+      ? perfil.guardadas
+          .map(
+            (g) => `
+          <div class="card dieta-guardada">
+            <div class="card-row">
+              <div class="card-icon">💾</div>
+              <div class="card-body">
+                <h3>${escapeHtml(g.nombre)}</h3>
+                <p>${g.comidas.length} comidas · ${dietaTotalesTexto(dietaTotales(g.comidas), false)}${g.guardadaEn ? ` · ${escapeHtml(fmtDateShort(g.guardadaEn))}` : ""}</p>
+              </div>
+            </div>
+            <div class="dieta-guardada-acciones">
+              <button type="button" class="btn btn-primary btn-sm" data-dieta-cargar="${g.id}">Cargar</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-dieta-borrar="${g.id}">Borrar</button>
+            </div>
+          </div>`
+          )
+          .join("")
+      : `<div class="empty-state"><p>Aún no hay dietas guardadas de ${escapeHtml(perfilInfo.name)}. Monta la dieta y pulsa «Guardar dieta».</p></div>`;
+
+    main.innerHTML = `
+      <p class="section-label">¿De quién es la dieta?</p>
+      ${perfilesHtml}
+      <div class="kcal-total dieta-total-dia">Total del día · <strong id="dieta-total-dia">${dietaTotalesTexto(dietaTotales(actual.comidas), true)}</strong></div>
+      <p class="section-label">Comidas (${actual.comidas.length})</p>
+      ${comidasHtml}
+      <button type="button" class="btn btn-ghost btn-block" id="dieta-add-comida" style="margin-bottom:14px">+ Añadir comida</button>
+      <div class="meal-card dieta-guardar">
+        <div class="meal-header"><h3>Guardar esta dieta</h3></div>
+        <div style="padding:0 16px 14px">
+          <input type="text" id="dieta-nombre-guardar" class="dieta-nombre-input" maxlength="80"
+            placeholder="Nombre, p. ej. Dieta de ${escapeHtml(perfilInfo.name)}"
+            value="${escapeHtml(actual.nombre)}" aria-label="Nombre de la dieta" />
+          <button type="button" class="btn btn-primary btn-block" id="dieta-guardar" style="margin-top:10px">Guardar dieta</button>
+          <button type="button" class="btn btn-ghost btn-block" id="dieta-nueva" style="margin-top:8px">Empezar una dieta nueva</button>
+          <p class="calc-per100">Se guarda solo en este móvil, conforme tocas. Ir para atrás nunca borra nada.</p>
+        </div>
+      </div>
+      <p class="section-label">Dietas guardadas de ${escapeHtml(perfilInfo.name)}</p>
+      ${guardadasHtml}
+      <div id="dieta-picker-root"></div>
+    `;
+
+    $$("[data-dieta-perfil]", main).forEach((btn) => {
+      btn.onclick = () => {
+        miDieta.perfil = btn.dataset.dietaPerfil;
+        saveMiDieta();
+        render();
+      };
+    });
+
+    $$("[data-dieta-nombre]", main).forEach((input) => {
+      input.oninput = () => {
+        const comida = actual.comidas.find((c) => c.id === input.dataset.dietaNombre);
+        if (comida) {
+          comida.nombre = input.value;
+          saveMiDieta();
+        }
+      };
+    });
+
+    $$("[data-dieta-cantidad]", main).forEach((input) => {
+      input.oninput = () => {
+        const uid = input.dataset.dietaCantidad;
+        for (const comida of actual.comidas) {
+          const item = comida.items.find((i) => i.uid === uid);
+          if (!item) continue;
+          const v = parseFloat(String(input.value).replace(",", "."));
+          item.cantidad = Number.isFinite(v) && v >= 0 ? v : 0;
+          saveMiDieta();
+          const food = dietaFoodById(item.alimentoId);
+          const macros = $(`[data-dieta-macros="${uid}"]`, main);
+          if (food && macros) {
+            macros.textContent = dietaTotalesTexto(dietaItemMacros(food, item.cantidad), false);
+          }
+          dietaRefrescarTotales(main);
+          break;
+        }
+      };
+    });
+
+    $$("[data-dieta-quitar]", main).forEach((btn) => {
+      btn.onclick = () => {
+        for (const comida of actual.comidas) {
+          comida.items = comida.items.filter((i) => i.uid !== btn.dataset.dietaQuitar);
+        }
+        saveMiDieta();
+        render();
+      };
+    });
+
+    $$("[data-dieta-quitar-comida]", main).forEach((btn) => {
+      btn.onclick = () => {
+        const comida = actual.comidas.find((c) => c.id === btn.dataset.dietaQuitarComida);
+        if (!comida) return;
+        if (comida.items.length && !confirm(`¿Quitar «${comida.nombre}» con sus alimentos?`)) return;
+        actual.comidas = actual.comidas.filter((c) => c.id !== comida.id);
+        saveMiDieta();
+        render();
+      };
+    });
+
+    $$("[data-dieta-add]", main).forEach((btn) => {
+      btn.onclick = () => {
+        const [mealId, grupo] = btn.dataset.dietaAdd.split(":");
+        openDietaPicker(main, mealId, grupo);
+      };
+    });
+    $$("[data-dieta-add-any]", main).forEach((btn) => {
+      btn.onclick = () => openDietaPicker(main, btn.dataset.dietaAddAny, null);
+    });
+
+    $("#dieta-add-comida", main).onclick = () => {
+      const nombres = ["Desayuno", "Almuerzo", "Merienda", "Cena"];
+      actual.comidas.push({
+        id: dietaUid(),
+        nombre: nombres[actual.comidas.length] || `Comida ${actual.comidas.length + 1}`,
+        items: [],
+      });
+      saveMiDieta();
+      render();
+    };
+
+    const nombreInput = $("#dieta-nombre-guardar", main);
+    nombreInput.oninput = () => {
+      actual.nombre = nombreInput.value;
+      saveMiDieta();
+    };
+    $("#dieta-guardar", main).onclick = () => {
+      const nombre =
+        nombreInput.value.trim() || `Dieta de ${perfilInfo.name} · ${fmtDateTiny()}`;
+      const existente = perfil.guardadas.find(
+        (g) => g.nombre.toLowerCase() === nombre.toLowerCase()
+      );
+      if (existente && !confirm(`Ya hay una dieta guardada llamada «${existente.nombre}». ¿Sustituirla?`)) {
+        return;
+      }
+      const copia = {
+        id: existente ? existente.id : dietaUid(),
+        nombre,
+        guardadaEn: new Date().toISOString(),
+        comidas: JSON.parse(JSON.stringify(actual.comidas)),
+      };
+      if (existente) {
+        perfil.guardadas[perfil.guardadas.indexOf(existente)] = copia;
+      } else {
+        perfil.guardadas.unshift(copia);
+      }
+      actual.nombre = nombre;
+      saveMiDieta();
+      toast(`Dieta «${nombre}» guardada`);
+      render();
+    };
+    $("#dieta-nueva", main).onclick = () => {
+      const tieneAlgo = actual.comidas.some((c) => c.items.length);
+      if (
+        tieneAlgo &&
+        !confirm("¿Empezar una dieta nueva? La que estás editando se vacía; las guardadas no se tocan.")
+      ) {
+        return;
+      }
+      perfil.actual = { nombre: "", comidas: dietaComidasBase() };
+      saveMiDieta();
+      render();
+    };
+
+    $$("[data-dieta-cargar]", main).forEach((btn) => {
+      btn.onclick = () => {
+        const g = perfil.guardadas.find((x) => x.id === btn.dataset.dietaCargar);
+        if (!g) return;
+        const tieneAlgo = actual.comidas.some((c) => c.items.length);
+        if (
+          tieneAlgo &&
+          !confirm(`¿Cargar «${g.nombre}»? Sustituye la dieta que estás editando.`)
+        ) {
+          return;
+        }
+        perfil.actual = {
+          nombre: g.nombre,
+          comidas: JSON.parse(JSON.stringify(g.comidas)),
+        };
+        saveMiDieta();
+        toast(`Dieta «${g.nombre}» cargada`);
+        render();
+        window.scrollTo(0, 0);
+      };
+    });
+    $$("[data-dieta-borrar]", main).forEach((btn) => {
+      btn.onclick = () => {
+        const g = perfil.guardadas.find((x) => x.id === btn.dataset.dietaBorrar);
+        if (!g || !confirm(`¿Borrar la dieta guardada «${g.nombre}»?`)) return;
+        perfil.guardadas = perfil.guardadas.filter((x) => x.id !== g.id);
+        saveMiDieta();
+        toast("Dieta borrada");
+        render();
+      };
+    });
+  }
+
+  // ——— Revisión (fuera de la navegación; sus datos no se borran) ———
   function renderRevision(main) {
     ensureBwState();
     setTopbar("Revisión", "");
@@ -4892,8 +5450,8 @@
     } else if (name === "comer") {
       view = "comer";
       selectedRoutineId = null;
-    } else if (name === "revision") {
-      view = "revision";
+    } else if (name === "dieta") {
+      view = "dieta";
       selectedRoutineId = null;
     }
     render();
@@ -4904,6 +5462,7 @@
     loadStore();
     loadDietPrefs();
     loadBodyWeights();
+    loadMiDieta();
 
     try {
       const [dietRes, routRes] = await Promise.all([
