@@ -1,22 +1,30 @@
-/* Gus Fitness — Service Worker (Network-first for app code to guarantee instant updates, cache fallback for offline) */
-const CACHE_NAME = "gus-fitness-v23";
+/* Gus Fitness — Service Worker
+   Network-first con timeout para código y datos: actualización inmediata
+   si hay red, copia en caché si la red tarda, falla o devuelve error.
+   Iconos e imágenes: cache-first y sin precargar (se guardan al pedirlos). */
+const CACHE_NAME = "gus-fitness-v25";
+const NETWORK_TIMEOUT_MS = 2000;
+// Solo lo imprescindible para arrancar sin conexión. alimentos.json no se
+// precarga: la app lo pide en segundo plano y queda en caché al llegar.
+// Los iconos tampoco: los pide el sistema/manifest cuando los necesita.
 const STATIC_ASSETS = [
   "/",
   "/index.html",
   "/app.js",
   "/styles.css",
   "/dieta.json",
-  "/alimentos.json",
   "/routines.json",
   "/manifest.json",
-  "/gusfitness-192.png",
-  "/gusfitness-512.png",
 ];
 
-/* Install: pre-cache all static assets and take control immediately */
+/* Install: precache core assets (one failure does not sink the rest) */
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => {}))
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -35,7 +43,18 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-/* Fetch: Network-first for HTML, JS, CSS and JSON so changes reflect immediately; Cache-first for icons */
+function cleanUrl(url) {
+  return url.origin + url.pathname;
+}
+
+function matchCache(request, url) {
+  // ignoreSearch: copias viejas con ?v=... cuentan como la misma URL
+  return caches
+    .match(request, { ignoreSearch: true })
+    .then((cached) => cached || caches.match(cleanUrl(url)));
+}
+
+/* Fetch: network-first con timeout para HTML/JS/CSS/JSON; cache-first resto */
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
@@ -49,39 +68,58 @@ self.addEventListener("fetch", (event) => {
     url.pathname.endsWith(".css") ||
     url.pathname.endsWith(".json");
 
-  if (isCode) {
-    // Network first for code
+  if (!isCode) {
+    // Cache-first for images and icons
     event.respondWith(
-      fetch(event.request)
-        .then((response) => {
+      matchCache(event.request, url).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
           if (response && response.ok) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(cleanUrl(url), clone));
           }
           return response;
-        })
-        .catch(() =>
-          caches.match(event.request).then((cached) => {
-            if (cached) return cached;
-            const cleanUrl = url.origin + url.pathname;
-            return caches.match(cleanUrl);
-          })
-        )
+        });
+      })
     );
     return;
   }
 
-  // Cache-first for images and icons
-  const cleanUrl = url.origin + url.pathname;
-  event.respondWith(
-    caches.match(cleanUrl).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
+  const network = fetch(event.request);
+  // Actualizar la caché (sin query: una sola copia por archivo) aunque
+  // respondamos antes desde la copia por timeout.
+  event.waitUntil(
+    network
+      .then((response) => {
         if (response && response.ok) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(cleanUrl, clone));
+          return caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(cleanUrl(url), clone));
         }
-        return response;
+      })
+      .catch(() => {})
+  );
+
+  event.respondWith(
+    Promise.race([
+      network.catch(() => null),
+      new Promise((resolve) =>
+        setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS)
+      ),
+    ]).then((response) => {
+      if (response && response.ok) return response;
+      // Red lenta, caída o error HTTP: copia en caché si la hay
+      return matchCache(event.request, url).then((cached) => {
+        if (cached) return cached; // la red actualiza la caché detrás
+        if (response) return response; // error HTTP sin copia: que lo vea la app
+        // Sin copia y la red aún no respondió: esperar a la red
+        return network.then((res) => {
+          if (res) return res;
+          throw new Error("Sin red ni caché para " + url.pathname);
+        });
       });
     })
   );
