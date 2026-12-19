@@ -235,6 +235,89 @@
     }
   }
   
+  // ——— Subir de peso: regla de las dos semanas (pedida por Gus el 2026-12-19) ———
+  // Si en un ejercicio lleva dos semanas seguidas (semanas de calendario,
+  // lunes a domingo; repetir dentro de la misma semana no cuenta como
+  // segunda) con el mismo peso y llegando al tope del rango en todas las
+  // series de trabajo, la sesión siguiente marca «Toca subir de peso».
+  // No cuentan calentamiento ni la serie descendente (drop). Quedan fuera
+  // los ejercicios por tiempo (planks, cardio) y los sin peso registrado.
+  function repsTopForSet(ex, idx) {
+    // Bloques tipo «1x8-10 y 2x10-12» / «2x8-12 y 1x12-15»: tope por serie.
+    const blocks = [...String(ex.targetReps || "").matchAll(/(\d+)\s*x\s*\d+\s*-\s*(\d+)/g)];
+    if (blocks.length) {
+      const tops = [];
+      for (const b of blocks) for (let i = 0; i < Number(b[1]); i++) tops.push(Number(b[2]));
+      if (tops.length === ex.sets && tops[idx] != null) return tops[idx];
+      if (tops.length === ex.sets && idx >= tops.length) return tops[tops.length - 1];
+    }
+    if (idx > 0 && ex.hasBackOff && ex.backOffRepsMax != null) return ex.backOffRepsMax;
+    return ex.repsMax;
+  }
+
+  function weightUpExcluded(ex) {
+    if (!ex || ex.repsMax == null) return true;
+    if (/plank|cardio/i.test(ex.name || "")) return true;
+    if (/cardiovascular/i.test(ex.muscle || "")) return true;
+    if (/\b(seg|min)\b/i.test(ex.targetReps || "")) return true;
+    return false;
+  }
+
+  // Una sesión cumple si todas sus series de trabajo (sin calentamiento ni
+  // descendente) tienen peso > 0 y reps al tope de su bloque, y hay al
+  // menos las series previstas. Devuelve el vector de pesos o null.
+  function qualifyingWeights(ex, sets) {
+    const working = (sets || []).filter((s) => s.type !== "warmup" && s.type !== "drop");
+    const plannedDrop = (ex.setTypes || []).filter((t) => t === "drop" || t === "warmup").length;
+    const planned = Math.max(1, (ex.sets || 1) - plannedDrop);
+    if (working.length < planned) return null;
+    const weights = [];
+    for (let i = 0; i < working.length; i++) {
+      const w = Number(working[i].weight);
+      const r = Number(working[i].reps);
+      const top = repsTopForSet(ex, i);
+      if (!Number.isFinite(w) || w <= 0 || !Number.isFinite(r) || top == null || r < top) return null;
+      weights.push(Math.round(w * 100) / 100);
+    }
+    return weights;
+  }
+
+  function getWeightUpNotice(ex, history) {
+    if (weightUpExcluded(ex)) return null;
+    const hist = history || (typeof store !== "undefined" ? store.history : []) || [];
+    // Sesión más reciente de cada semana (lunes) en la que aparece el ejercicio.
+    const byWeek = new Map();
+    const sorted = [...hist]
+      .filter((h) => h && !h.isCardio && h.exercises && h.finishedAt)
+      .sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt));
+    for (const h of sorted) {
+      const match = h.exercises.find((e) => e.exerciseId === ex.id);
+      if (!match) continue;
+      const monday = startOfWeekMonday(new Date(h.finishedAt));
+      const key = localDateKey(monday);
+      if (!byWeek.has(key)) byWeek.set(key, { monday, sets: match.sets });
+    }
+    const weeks = [...byWeek.values()].sort((a, b) => b.monday - a.monday);
+    if (weeks.length < 2) return null;
+    const [latest, previous] = weeks;
+    // Dos semanas seguidas de calendario, sin hueco entre ellas.
+    if (Math.round((latest.monday - previous.monday) / 86400000) !== 7) return null;
+    const wLatest = qualifyingWeights(ex, latest.sets);
+    const wPrevious = qualifyingWeights(ex, previous.sets);
+    if (!wLatest || !wPrevious) return null;
+    // Mismo peso serie a serie en ambas semanas.
+    if (wLatest.length !== wPrevious.length) return null;
+    if (!wLatest.every((w, i) => w === wPrevious[i])) return null;
+    const isIso = ex.name && /lateral|p[aá]jaro|curl.*polea|martillo|tr[ií]ceps.*polea/i.test(ex.name);
+    const step = isIso ? 1.25 : 2.5;
+    return {
+      weight: wLatest[0],
+      nextWeight: Math.round((wLatest[0] + step) * 100) / 100,
+      weeks: 2,
+    };
+  }
+  // ——— Fin subir de peso ———
+
   function checkSetPR(exId, weight, reps) {
     const w = Number(weight);
     const r = Number(reps);
@@ -3582,9 +3665,14 @@
 
         const prevFirst = getPreviousSetData(ex.id, 0);
         const overloadSug = getProgressionTarget(ex, prevFirst);
-        const overloadHtml = overloadSug.isOverload
-          ? `<div class="hevy-progressive-pill">${escapeHtml(overloadSug.short)}</div>`
-          : "";
+        // Regla de las dos semanas: si toca subir, este aviso manda y
+        // sustituye a la sugerencia de progresión para no duplicarla.
+        const weightUp = getWeightUpNotice(ex);
+        const overloadHtml = weightUp
+          ? `<div class="hevy-progressive-pill hevy-weight-up-pill">⬆️ Toca subir de peso · 2 semanas a ${escapeHtml(fmtWeight(weightUp.weight))} kg con las reps al tope · prueba ${escapeHtml(fmtWeight(weightUp.nextWeight))} kg</div>`
+          : overloadSug.isOverload
+            ? `<div class="hevy-progressive-pill">${escapeHtml(overloadSug.short)}</div>`
+            : "";
 
         const setsHtml = data.sets
           .map((set, sIdx) => {
