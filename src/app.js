@@ -125,7 +125,9 @@
     return new Date(y, m - 1, d, 12, 0, 0);
   }
   function startOfWeekMonday(date) {
-    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0);
+    // Lunes a las 00:00 locales: la semana de volumen/aviso empieza al
+    // empezar el lunes, no a mediodía.
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0);
     const day = d.getDay(); // 0 Sun … 6 Sat
     const diff = day === 0 ? -6 : 1 - day;
     d.setDate(d.getDate() + diff);
@@ -149,6 +151,700 @@
       .replace(/"/g, "&quot;");
   }
 
+  // ——— Saneado de datos (carga, copia de seguridad e importación) ———
+  // Todo lo que entra de localStorage o de un archivo de copia pasa por aquí
+  // antes de tocar el estado: tipos comprobados, números a número con topes,
+  // textos con longitud máxima y campos desconocidos fuera. En modo estricto
+  // (importar) una forma estructuralmente rota devuelve null y no se toca
+  // nada; en modo tolerante (cargar) se descarta solo la pieza rota y se
+  // cuenta en st.issues para preservar el dato original en otra clave.
+  // Ojo: sanitizeMiDieta usa DIETA_PERFILES/DIETA_BLOQUES y dietaPerfilBase,
+  // definidos más abajo; solo se llama tras cargar la app (init/importar).
+  const DATA_MAX_HISTORY = 500;
+  const DATA_MAX_SETS = 100;
+  const DATA_MAX_EXERCISES = 100;
+  const DATA_MAX_GUARDADAS = 50;
+  const DATA_MAX_ITEMS = 100;
+  const DATA_MAX_BODY_WEIGHTS = 5000;
+  const DIETA_MAX_COMIDAS = 12;
+  const DIETA_CANTIDAD_MAX = 2000;
+
+  function isPlainObject(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+  function saneBump(st) {
+    if (st) st.issues = (st.issues || 0) + 1;
+  }
+  function saneUid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  // Ids internos (comida, alimento en dieta, dieta guardada): solo caracteres
+  // seguros para atributos y selectores; si no, se genera uno nuevo.
+  function saneSafeId(v, st) {
+    if (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(v)) return v;
+    saneBump(st);
+    return saneUid();
+  }
+  function saneStr(v, max, st) {
+    if (typeof v === "string") {
+      if (v.length > max) {
+        saneBump(st);
+        return v.slice(0, max);
+      }
+      return v;
+    }
+    if (typeof v === "number" && Number.isFinite(v)) {
+      saneBump(st);
+      return String(v).slice(0, max);
+    }
+    if (v != null) saneBump(st);
+    return "";
+  }
+  function saneNum(v, min, max, decimals, st) {
+    let n = null;
+    if (typeof v === "number") n = v;
+    else if (typeof v === "string" && v.trim() !== "") {
+      n = Number(v.trim().replace(",", "."));
+      if (Number.isFinite(n)) saneBump(st);
+    } else if (v != null && v !== "") saneBump(st);
+    if (n == null || !Number.isFinite(n)) return null;
+    const f = Math.pow(10, decimals || 0);
+    let r = Math.round(n * f) / f;
+    if (r !== n) saneBump(st);
+    if (r < min) {
+      saneBump(st);
+      r = min;
+    }
+    if (r > max) {
+      saneBump(st);
+      r = max;
+    }
+    return r;
+  }
+  function saneBool(v, st) {
+    if (typeof v !== "boolean" && v != null) saneBump(st);
+    return !!v;
+  }
+  function saneDateTime(v, st) {
+    if (typeof v === "string" && v) {
+      const t = Date.parse(v);
+      if (Number.isFinite(t)) return new Date(t).toISOString();
+    }
+    if (v != null) saneBump(st);
+    return null;
+  }
+  function saneDayKey(v, st) {
+    if (typeof v === "string") {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+      if (m) {
+        const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        if (
+          d.getUTCFullYear() === +m[1] &&
+          d.getUTCMonth() === +m[2] - 1 &&
+          d.getUTCDate() === +m[3]
+        ) {
+          return v;
+        }
+      }
+    }
+    if (v != null) saneBump(st);
+    return null;
+  }
+  function saneUnknownKeys(obj, known, st) {
+    for (const k of Object.keys(obj)) if (!known.includes(k)) saneBump(st);
+  }
+  function saneEntries(obj, cap, st) {
+    const entries = Object.entries(obj).filter(([k]) => {
+      if (k === "__proto__" || k === "constructor" || k === "prototype" || k.length > 200) {
+        saneBump(st);
+        return false;
+      }
+      return true;
+    });
+    if (entries.length > cap) saneBump(st);
+    return entries.slice(0, cap);
+  }
+  // Selector de atributo seguro sea cual sea el id guardado.
+  function attrSelector(name, value) {
+    const esc =
+      typeof CSS !== "undefined" && CSS.escape
+        ? CSS.escape(String(value))
+        : String(value).replace(/["\\]/g, "\\$&");
+    return `[${name}="${esc}"]`;
+  }
+  // Dato roto: se guarda tal cual en «<clave>.roto» antes de arrancar vacío
+  // o saneado, para que nunca se pierda al guardar encima.
+  function preserveBrokenRaw(key, raw) {
+    try {
+      const backupKey = key + ".roto";
+      if (localStorage.getItem(backupKey) !== raw) localStorage.setItem(backupKey, raw);
+    } catch (e) {
+      console.warn("No se pudo preservar el dato roto de " + key, e);
+    }
+  }
+
+  const SANE_SET_TYPES = ["normal", "warmup", "drop", "failure"];
+  function sanitizeSet(set, st) {
+    if (!isPlainObject(set)) return null;
+    saneUnknownKeys(set, ["type", "weight", "reps", "rir", "done", "autoWeight", "isPR"], st);
+    let type = set.type;
+    if (!SANE_SET_TYPES.includes(type)) {
+      if (type != null) saneBump(st);
+      type = "normal";
+    }
+    const out = {
+      type,
+      weight: saneNum(set.weight, 0, 1000, 2, st),
+      reps: saneNum(set.reps, 0, 1000, 0, st),
+      rir: saneNum(set.rir, 0, 5, 0, st),
+    };
+    if ("done" in set) out.done = saneBool(set.done, st);
+    if ("autoWeight" in set) out.autoWeight = saneBool(set.autoWeight, st);
+    if ("isPR" in set) out.isPR = saneBool(set.isPR, st);
+    return out;
+  }
+  function sanitizeSets(sets, strict, st) {
+    if (!Array.isArray(sets)) return null;
+    if (sets.length > DATA_MAX_SETS) saneBump(st);
+    const out = [];
+    for (const set of sets.slice(0, DATA_MAX_SETS)) {
+      const clean = sanitizeSet(set, st);
+      if (!clean) {
+        if (strict) return null;
+        saneBump(st);
+        continue;
+      }
+      out.push(clean);
+    }
+    return out;
+  }
+  function sanitizeHistoryExercise(ex, strict, st) {
+    if (!isPlainObject(ex)) return null;
+    saneUnknownKeys(ex, ["exerciseId", "name", "muscle", "notes", "sets"], st);
+    if (typeof ex.exerciseId !== "string" || !ex.exerciseId) {
+      saneBump(st);
+      return null;
+    }
+    const sets = sanitizeSets(ex.sets, strict, st);
+    if (!sets) {
+      if (strict) return null;
+      saneBump(st);
+    }
+    return {
+      exerciseId: saneStr(ex.exerciseId, 200, st),
+      name: saneStr(ex.name, 200, st) || saneStr(ex.exerciseId, 200, st),
+      muscle: saneStr(ex.muscle, 80, st),
+      notes: saneStr(ex.notes, 1000, st),
+      sets: sets || [],
+    };
+  }
+  function sanitizeHistoryEntry(h, strict, st) {
+    if (!isPlainObject(h)) return null;
+    const finishedAt = saneDateTime(h.finishedAt, st);
+    if (!finishedAt) return null;
+    const base = {
+      id: typeof h.id === "string" && h.id ? saneStr(h.id, 120, st) : saneUid(),
+      routineId: saneStr(h.routineId, 200, st),
+      routineName: saneStr(h.routineName, 200, st) || "Entreno",
+      finishedAt,
+      startedAt: saneDateTime(h.startedAt, st) || finishedAt,
+    };
+    if (h.isCardio) {
+      saneUnknownKeys(
+        h,
+        ["id", "isCardio", "routineId", "routineName", "cardioType", "durationMinutes",
+         "calories", "distance", "hrAvg", "rpe", "notes", "finishedAt", "startedAt"],
+        st
+      );
+      return {
+        ...base,
+        isCardio: true,
+        cardioType: saneStr(h.cardioType, 200, st) || base.routineName,
+        durationMinutes: saneNum(h.durationMinutes, 0, 10000, 0, st) || 0,
+        calories: saneNum(h.calories, 0, 100000, 0, st),
+        distance: saneNum(h.distance, 0, 10000, 2, st),
+        hrAvg: saneNum(h.hrAvg, 0, 300, 0, st),
+        rpe: saneNum(h.rpe, 0, 10, 0, st),
+        notes: saneStr(h.notes, 1000, st),
+      };
+    }
+    saneUnknownKeys(
+      h,
+      ["id", "isCardio", "routineId", "routineName", "finishedAt", "startedAt", "exercises"],
+      st
+    );
+    if (!Array.isArray(h.exercises)) {
+      if (strict) return null;
+      saneBump(st);
+      return { ...base, exercises: [] };
+    }
+    if (h.exercises.length > DATA_MAX_EXERCISES) saneBump(st);
+    const exercises = [];
+    for (const ex of h.exercises.slice(0, DATA_MAX_EXERCISES)) {
+      const clean = sanitizeHistoryExercise(ex, strict, st);
+      if (!clean) {
+        if (strict) return null;
+        saneBump(st);
+        continue;
+      }
+      exercises.push(clean);
+    }
+    return { ...base, exercises };
+  }
+  function sanitizeLastByExercise(raw, strict, st) {
+    if (!isPlainObject(raw)) return null;
+    const out = {};
+    for (const [exId, last] of saneEntries(raw, 1000, st)) {
+      if (!isPlainObject(last)) {
+        if (strict) return null;
+        saneBump(st);
+        continue;
+      }
+      saneUnknownKeys(last, ["weight", "reps", "rir", "date", "seeded"], st);
+      const clean = {
+        weight: saneNum(last.weight, 0, 1000, 2, st),
+        reps: saneNum(last.reps, 0, 1000, 0, st),
+        rir: saneNum(last.rir, 0, 5, 0, st),
+        date: saneDateTime(last.date, st),
+      };
+      if ("seeded" in last) clean.seeded = saneBool(last.seeded, st);
+      out[exId] = clean;
+    }
+    return out;
+  }
+  function sanitizeExerciseList(list, strict, st) {
+    if (!Array.isArray(list)) return null;
+    if (list.length > 50) saneBump(st);
+    const out = [];
+    const seen = new Set();
+    for (const ex of list.slice(0, 50)) {
+      if (!isPlainObject(ex) || typeof ex.id !== "string" || !ex.id ||
+          typeof ex.name !== "string" || !ex.name) {
+        if (strict) return null;
+        saneBump(st);
+        continue;
+      }
+      if (seen.has(ex.id)) {
+        saneBump(st);
+        continue;
+      }
+      seen.add(ex.id);
+      saneUnknownKeys(
+        ex,
+        ["id", "name", "muscle", "sets", "repsMin", "repsMax", "targetReps", "hasBackOff",
+         "backOffRepsMin", "backOffRepsMax", "rir", "restSecs", "notes", "seedLast",
+         "superset", "setReps", "setTypes"],
+        st
+      );
+      const clean = {
+        id: saneStr(ex.id, 200, st),
+        name: saneStr(ex.name, 200, st),
+        muscle: saneStr(ex.muscle, 80, st),
+        sets: saneNum(ex.sets, 1, 50, 0, st) || 3,
+        targetReps: saneStr(ex.targetReps, 200, st),
+        hasBackOff: saneBool(ex.hasBackOff, st),
+        notes: saneStr(ex.notes, 1000, st),
+      };
+      for (const k of ["repsMin", "repsMax", "backOffRepsMin", "backOffRepsMax"]) {
+        const v = saneNum(ex[k], 0, 1000, 0, st);
+        if (v != null) clean[k] = v;
+      }
+      const rir = saneNum(ex.rir, 0, 5, 0, st);
+      if (rir != null) clean.rir = rir;
+      const restSecs = saneNum(ex.restSecs, 5, 600, 0, st);
+      if (restSecs != null) clean.restSecs = restSecs;
+      if (typeof ex.superset === "string" && ex.superset) {
+        clean.superset = saneStr(ex.superset, 20, st);
+      }
+      if (Array.isArray(ex.setReps)) {
+        clean.setReps = ex.setReps.slice(0, 50)
+          .map((v) => saneNum(v, 0, 1000, 0, st))
+          .filter((v) => v != null);
+      }
+      if (Array.isArray(ex.setTypes)) {
+        clean.setTypes = ex.setTypes.slice(0, 50)
+          .map((t) => (SANE_SET_TYPES.includes(t) ? t : "normal"));
+      }
+      if (isPlainObject(ex.seedLast)) {
+        clean.seedLast = {
+          weight: saneNum(ex.seedLast.weight, 0, 1000, 2, st),
+          reps: saneNum(ex.seedLast.reps, 0, 1000, 0, st),
+          rir: saneNum(ex.seedLast.rir, 0, 5, 0, st),
+        };
+      }
+      out.push(clean);
+    }
+    return out;
+  }
+  function sanitizeActiveSession(sess, strict, st) {
+    if (sess == null) return null;
+    if (!isPlainObject(sess)) return null;
+    saneUnknownKeys(
+      sess,
+      ["routineId", "routineName", "startedAt", "exercises", "exerciseList", "currentExId", "notes"],
+      st
+    );
+    if (typeof sess.routineId !== "string" || !sess.routineId) {
+      saneBump(st);
+      return null;
+    }
+    let exercises = {};
+    if (!isPlainObject(sess.exercises)) {
+      if (strict) return null;
+      saneBump(st);
+    } else {
+      for (const [exId, data] of saneEntries(sess.exercises, DATA_MAX_EXERCISES, st)) {
+        if (!isPlainObject(data)) {
+          if (strict) return null;
+          saneBump(st);
+          continue;
+        }
+        saneUnknownKeys(data, ["sets", "notes"], st);
+        const sets = sanitizeSets(data.sets, strict, st);
+        if (!sets) {
+          if (strict) return null;
+          saneBump(st);
+          continue;
+        }
+        exercises[exId] = { sets, notes: saneStr(data.notes, 1000, st) };
+      }
+    }
+    const out = {
+      routineId: saneStr(sess.routineId, 200, st),
+      routineName: saneStr(sess.routineName, 200, st) || "Entreno",
+      startedAt: saneDateTime(sess.startedAt, st) || new Date().toISOString(),
+      exercises,
+      currentExId:
+        typeof sess.currentExId === "string" && sess.currentExId
+          ? saneStr(sess.currentExId, 200, st)
+          : null,
+      notes: saneStr(sess.notes, 1000, st),
+    };
+    if (sess.exerciseList != null) {
+      const list = sanitizeExerciseList(sess.exerciseList, strict, st);
+      if (!list) {
+        if (strict) return null;
+        saneBump(st);
+      } else {
+        out.exerciseList = list;
+      }
+    }
+    return out;
+  }
+  function sanitizeStore(raw, strict, st) {
+    if (!isPlainObject(raw)) return null;
+    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession"], st);
+    if (strict && (!Array.isArray(raw.history) || !isPlainObject(raw.lastByExercise))) {
+      return null;
+    }
+    let history = [];
+    if (!Array.isArray(raw.history)) {
+      if (raw.history != null) saneBump(st);
+    } else {
+      if (raw.history.length > DATA_MAX_HISTORY) saneBump(st);
+      for (const h of raw.history.slice(0, DATA_MAX_HISTORY)) {
+        const clean = sanitizeHistoryEntry(h, strict, st);
+        if (!clean) {
+          if (strict) return null;
+          saneBump(st);
+          continue;
+        }
+        history.push(clean);
+      }
+    }
+    let lastByExercise = {};
+    if (raw.lastByExercise != null) {
+      lastByExercise = sanitizeLastByExercise(raw.lastByExercise, strict, st);
+      if (!lastByExercise) {
+        if (strict) return null;
+        saneBump(st);
+        lastByExercise = {};
+      }
+    }
+    let activeSession = null;
+    if (raw.activeSession != null) {
+      activeSession = sanitizeActiveSession(raw.activeSession, strict, st);
+      if (!activeSession) {
+        if (strict) return null;
+        saneBump(st);
+      }
+    }
+    return { lastByExercise, history, activeSession };
+  }
+  function sanitizeBodyWeights(raw, strict, st) {
+    if (!Array.isArray(raw)) return null;
+    const byDate = new Map();
+    for (const entry of raw) {
+      const date = isPlainObject(entry) ? saneDayKey(entry.date, st) : null;
+      const weight = isPlainObject(entry) ? saneNum(entry.weight, 0, 400, 1, st) : null;
+      if (!date || weight == null || weight <= 0) {
+        if (strict) return null;
+        saneBump(st);
+        continue;
+      }
+      saneUnknownKeys(entry, ["date", "weight"], st);
+      if (byDate.has(date)) saneBump(st);
+      byDate.set(date, { date, weight });
+    }
+    const out = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+    if (out.length > DATA_MAX_BODY_WEIGHTS) saneBump(st);
+    return out.slice(-DATA_MAX_BODY_WEIGHTS);
+  }
+  function sanitizeDietPrefs(raw, strict, st) {
+    if (!isPlainObject(raw)) return null;
+    saneUnknownKeys(raw, ["options", "foods"], st);
+    const out = { options: {}, foods: {} };
+    if (raw.options != null) {
+      if (!isPlainObject(raw.options)) {
+        if (strict) return null;
+        saneBump(st);
+      } else {
+        for (const [k, v] of saneEntries(raw.options, 500, st)) {
+          if (typeof v !== "string") {
+            saneBump(st);
+            continue;
+          }
+          out.options[k] = saneStr(v, 200, st);
+        }
+      }
+    }
+    if (raw.foods != null) {
+      if (!isPlainObject(raw.foods)) {
+        if (strict) return null;
+        saneBump(st);
+      } else {
+        for (const [k, v] of saneEntries(raw.foods, 500, st)) {
+          const idx = saneNum(v, 0, 1000, 0, st);
+          if (idx == null) {
+            saneBump(st);
+            continue;
+          }
+          out.foods[k] = idx;
+        }
+      }
+    }
+    return out;
+  }
+  function sanitizeRestSecsByEx(raw, strict, st) {
+    if (!isPlainObject(raw)) return null;
+    const out = {};
+    for (const [k, v] of saneEntries(raw, 500, st)) {
+      const secs = saneNum(v, 5, 600, 0, st);
+      if (secs == null) {
+        saneBump(st);
+        continue;
+      }
+      out[k] = secs;
+    }
+    return out;
+  }
+
+  // Cantidad del constructor: «1.000» son mil (miles con punto, formato
+  // español), «1,5» y «1.5» son uno y medio, «1.000,5» mil y medio.
+  function dietaParseCantidad(raw) {
+    let s = String(raw ?? "").trim().replace(/\s+/g, "");
+    if (!s) return null;
+    if (s.includes(".") && s.includes(",")) {
+      const decimal = s.lastIndexOf(",") > s.lastIndexOf(".") ? "," : ".";
+      const miles = decimal === "," ? "." : ",";
+      s = s.split(miles).join("").replace(decimal, ".");
+    } else if (s.includes(",")) {
+      s = s.replace(",", ".");
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+      s = s.split(".").join("");
+    }
+    if (s.startsWith(".")) s = "0" + s;
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  // Tope por alimento y comida: 2 kg / 2 L, o 100 unidades (huevos, rebanadas).
+  function dietaCantidadMax(food) {
+    return food && (food.unidad === "g" || food.unidad === "mL") ? DIETA_CANTIDAD_MAX : 100;
+  }
+  function sanitizeDietaComidas(comidas, strict, st) {
+    if (!Array.isArray(comidas)) return null;
+    if (comidas.length > DIETA_MAX_COMIDAS) saneBump(st);
+    const bloques = new Set(DIETA_BLOQUES.map((b) => b.id));
+    const out = [];
+    for (const comida of comidas.slice(0, DIETA_MAX_COMIDAS)) {
+      if (!isPlainObject(comida)) {
+        // Una comida null/roto no tumba el perfil: fuera solo esa comida.
+        if (strict) return null;
+        saneBump(st);
+        continue;
+      }
+      saneUnknownKeys(comida, ["id", "nombre", "items"], st);
+      let items = [];
+      if (!Array.isArray(comida.items)) {
+        if (strict) return null;
+        saneBump(st);
+      } else {
+        if (comida.items.length > DATA_MAX_ITEMS) saneBump(st);
+        for (const item of comida.items.slice(0, DATA_MAX_ITEMS)) {
+          if (!isPlainObject(item) || typeof item.alimentoId !== "string" || !item.alimentoId) {
+            if (strict) return null;
+            saneBump(st);
+            continue;
+          }
+          saneUnknownKeys(item, ["uid", "alimentoId", "grupo", "cantidad"], st);
+          let cantidad;
+          if (typeof item.cantidad === "string") {
+            const parsed = dietaParseCantidad(item.cantidad);
+            cantidad = parsed == null ? 0 : Math.min(parsed, DIETA_CANTIDAD_MAX);
+            saneBump(st);
+          } else {
+            cantidad = saneNum(item.cantidad, 0, DIETA_CANTIDAD_MAX, 3, st);
+            if (cantidad == null) {
+              cantidad = 0;
+              saneBump(st);
+            }
+          }
+          let grupo = item.grupo;
+          if (!bloques.has(grupo)) {
+            saneBump(st);
+            grupo = "extra";
+          }
+          items.push({
+            uid: saneSafeId(item.uid, st),
+            alimentoId: saneStr(item.alimentoId, 200, st),
+            grupo,
+            cantidad,
+          });
+        }
+      }
+      out.push({
+        id: saneSafeId(comida.id, st),
+        nombre:
+          typeof comida.nombre === "string"
+            ? saneStr(comida.nombre, 60, st)
+            : (saneBump(st), "Comida"),
+        items,
+      });
+    }
+    return out;
+  }
+  function sanitizeMiDieta(raw, strict, st) {
+    if (!isPlainObject(raw)) return null;
+    saneUnknownKeys(raw, ["perfil", "perfiles"], st);
+    if (strict && !isPlainObject(raw.perfiles)) return null;
+    if (raw.perfiles != null && !isPlainObject(raw.perfiles)) saneBump(st);
+    const perfilesRaw = isPlainObject(raw.perfiles) ? raw.perfiles : {};
+    let perfil = raw.perfil;
+    if (!DIETA_PERFILES.some((p) => p.id === perfil)) {
+      if (perfil != null) saneBump(st);
+      perfil = "gustavo";
+    }
+    const perfiles = {};
+    for (const p of DIETA_PERFILES) {
+      const saved = perfilesRaw[p.id];
+      if (saved == null) {
+        if (strict) return null;
+        perfiles[p.id] = dietaPerfilBase();
+        continue;
+      }
+      if (!isPlainObject(saved)) {
+        if (strict) return null;
+        saneBump(st);
+        perfiles[p.id] = dietaPerfilBase();
+        continue;
+      }
+      saneUnknownKeys(saved, ["actual", "guardadas"], st);
+      let actual = null;
+      if (saved.actual != null && !isPlainObject(saved.actual)) {
+        if (strict) return null;
+        saneBump(st);
+      } else if (isPlainObject(saved.actual)) {
+        saneUnknownKeys(saved.actual, ["nombre", "comidas"], st);
+        const comidas = sanitizeDietaComidas(saved.actual.comidas, strict, st);
+        if (!comidas && strict) return null;
+        if (!comidas) saneBump(st);
+        actual = {
+          nombre: saneStr(saved.actual.nombre, 80, st),
+          comidas: comidas || dietaComidasBase(),
+        };
+      } else if (strict) {
+        return null;
+      }
+      if (!actual) actual = dietaPerfilBase().actual;
+      let guardadas = [];
+      if (saved.guardadas != null && !Array.isArray(saved.guardadas)) {
+        if (strict) return null;
+        saneBump(st);
+      } else if (Array.isArray(saved.guardadas)) {
+        if (saved.guardadas.length > DATA_MAX_GUARDADAS) saneBump(st);
+        for (const g of saved.guardadas.slice(0, DATA_MAX_GUARDADAS)) {
+          if (!isPlainObject(g) || typeof g.nombre !== "string") {
+            if (strict) return null;
+            saneBump(st);
+            continue;
+          }
+          saneUnknownKeys(g, ["id", "nombre", "guardadaEn", "comidas"], st);
+          const comidas = sanitizeDietaComidas(g.comidas, strict, st);
+          if (!comidas && strict) return null;
+          if (!comidas) saneBump(st);
+          guardadas.push({
+            id: saneSafeId(g.id, st),
+            nombre: saneStr(g.nombre, 80, st),
+            guardadaEn: saneDateTime(g.guardadaEn, st) || "",
+            comidas: comidas || dietaComidasBase(),
+          });
+        }
+      } else if (strict) {
+        return null;
+      }
+      perfiles[p.id] = { actual, guardadas };
+    }
+    return { perfil, perfiles };
+  }
+  // Valida una copia entera antes de tocar nada. Devuelve los datos ya
+  // saneados o null si la copia no valida (entonces no se sustituye nada).
+  // Las secciones que la copia no trae (copias antiguas sin dietas, p. ej.)
+  // no vienen en el resultado: se quedan las actuales.
+  function validateBackup(data) {
+    if (!isPlainObject(data)) return null;
+    if (data.app != null && data.app !== "Gus Fitness") return null;
+    if (
+      data.version != null &&
+      (typeof data.version !== "number" || data.version < 1 || data.version > 3)
+    ) {
+      return null;
+    }
+    if (!("store" in data)) return null;
+    const st = { issues: 0 };
+    const store = sanitizeStore(data.store, true, st);
+    if (!store) return null;
+    const out = { store, exportedAt: saneDateTime(data.exportedAt, st), issues: st.issues };
+    const secciones = [
+      ["dietPrefs", sanitizeDietPrefs],
+      ["bodyWeights", sanitizeBodyWeights],
+      ["miDieta", sanitizeMiDieta],
+      ["restSecsByEx", sanitizeRestSecsByEx],
+    ];
+    for (const [key, sanitize] of secciones) {
+      if (data[key] === undefined) continue;
+      const clean = sanitize(data[key], true, st);
+      if (!clean) return null;
+      out[key] = clean;
+    }
+    if (data.restSecs !== undefined) {
+      const secs = saneNum(data.restSecs, 5, 600, 0, st);
+      if (secs == null) return null;
+      out.restSecs = secs;
+    }
+    out.issues = st.issues;
+    return out;
+  }
+  // Celda CSV: entrecomillada y, si el texto empezaría como fórmula en la
+  // hoja de cálculo (=, +, -, @), con una comilla delante para que sea texto.
+  function csvCell(cell) {
+    if (typeof cell === "number") return `"${cell}"`;
+    let s = String(cell ?? "");
+    if (/^[\t\r]/.test(s) || /^ *[=+\-@]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  // ——— Fin saneado de datos ———
+
   // ——— Culturismo & Hevy Pro Features ———
   // Helpers for Culturismo & Hevy Pro features
   function calc1RM(weight, reps) {
@@ -159,6 +855,71 @@
     return Math.round(w * (1 + r / 30) * 10) / 10;
   }
   
+  // Serie de trabajo: ni calentamiento ni descendente (drop). La serie al
+  // fallo sí cuenta. Esta definición la comparten PR, «última vez» y el
+  // aviso de subir de peso (la descendente tipo drop nunca cuenta; el
+  // back-off, que es serie normal con menos peso, sí forma parte del plan).
+  function isWorkingSet(set) {
+    return !!set && set.type !== "warmup" && set.type !== "drop";
+  }
+
+  // Mejor serie de trabajo: mayor 1RM estimado; empate -> más peso y luego
+  // más reps. Con peso 0 (tiempo/peso corporal) el 1RM es 0 y manda reps
+  // (segundos/minutos). Sin series de trabajo devuelve null: un
+  // calentamiento solo nunca sobrescribe la «última vez».
+  function bestWorkingSet(sets) {
+    let best = null;
+    for (const set of sets || []) {
+      if (!isWorkingSet(set) || set.weight == null || set.reps == null) continue;
+      if (!best) { best = set; continue; }
+      const a = calc1RM(set.weight, set.reps);
+      const b = calc1RM(best.weight, best.reps);
+      if (a > b || (a === b && (Number(set.weight) > Number(best.weight) ||
+          (Number(set.weight) === Number(best.weight) && Number(set.reps) > Number(best.reps))))) {
+        best = set;
+      }
+    }
+    return best;
+  }
+
+  function isIsoExercise(ex) {
+    const name = typeof ex === "string" ? ex : (ex && ex.name) || "";
+    return /lateral|p[aá]jaro|curl.*polea|martillo|tr[ií]ceps.*polea|mu[ñn]eca/i.test(name);
+  }
+
+  // Paso de subida proporcional sin cambiar la filosofía (paso pequeño de
+  // disco/máquina): aislados 1,25 kg y resto 2,5 kg como antes, pero en
+  // pesos pequeños el paso se recorta para no saltar un 50 % (muñeca a
+  // 5 kg -> 5,5 kg, no 7,5 kg). Tramos con incrementos reales de gimnasio:
+  // <=5 kg: 0,5 · <=10 kg: 1 · <20 kg: 1,25 · >=20 kg: paso base.
+  function progressionStep(ex, weight) {
+    const base = isIsoExercise(ex) ? 1.25 : 2.5;
+    const w = Number(weight);
+    if (!Number.isFinite(w) || w <= 0) return base;
+    if (w <= 5) return Math.min(base, 0.5);
+    if (w <= 10) return Math.min(base, 1);
+    if (w < 20) return Math.min(base, 1.25);
+    return base;
+  }
+
+  function isCardioExercise(ex) {
+    if (!ex) return false;
+    return /cardiovascular/i.test(ex.muscle || "") || /cardio/i.test(ex.name || "");
+  }
+  function isTimeExercise(ex) {
+    if (!ex) return false;
+    return /\b(seg|min)\b/i.test(ex.targetReps || "") || /plank|plancha/i.test(ex.name || "");
+  }
+  // Peso opcional (0 válido, no hay que inventarlo): cardio, tiempo
+  // (planks/plancha) y peso corporal (seedLast a 0, dead bug, fondos,
+  // dominadas). Si se añade carga, se teclea y se guarda igual.
+  function isOptionalWeightExercise(ex) {
+    if (!ex) return false;
+    if (isCardioExercise(ex) || isTimeExercise(ex)) return true;
+    if (ex.seedLast && Number(ex.seedLast.weight) === 0) return true;
+    return /dead bug|fondos|dominadas/i.test(ex.name || "");
+  }
+
   function normalizeMuscle(raw) {
     if (!raw) return "Otros";
     const s = raw.toLowerCase();
@@ -215,26 +976,24 @@
     const w = Number(prev.weight);
     const r = Number(prev.reps);
     const rMax = ex.repsMax || 10;
-    const rMin = ex.repsMin || 8;
-    const isIso = ex.name && /lateral|p[aá]jaro|curl.*polea|martillo|tr[ií]ceps.*polea/i.test(ex.name);
-    const step = isIso ? 1.25 : 2.5;
-  
+    // Fuente única de progresión: esta pastilla nunca propone un peso
+    // nuevo. Subir de peso solo lo marca el aviso de las dos semanas
+    // (getWeightUpNotice), que en pantalla sustituye a esta pastilla y
+    // precarga el peso nuevo. Aquí solo se busca +1 rep o repetir el tope.
     if (r >= rMax) {
-      const nextW = Math.round((w + step) * 100) / 100;
       return {
-        text: `Subir a ${fmtWeight(nextW)} kg × ${rMin} reps`,
-        short: `🎯 ${fmtWeight(nextW)}kg × ${rMin}`,
-        isOverload: true,
-      };
-    } else {
-      return {
-        text: `Buscar ${fmtWeight(w)} kg × ${r + 1} reps (+1 rep)`,
-        short: `🎯 ${fmtWeight(w)}kg × ${r + 1}`,
+        text: `Repetir ${fmtWeight(w)} kg × ${rMax} reps (subida tras 2 semanas al tope)`,
+        short: `🎯 ${fmtWeight(w)}kg × ${rMax}`,
         isOverload: true,
       };
     }
+    return {
+      text: `Buscar ${fmtWeight(w)} kg × ${r + 1} reps (+1 rep)`,
+      short: `🎯 ${fmtWeight(w)}kg × ${r + 1}`,
+      isOverload: true,
+    };
   }
-  
+
   // ——— Subir de peso: regla de las dos semanas (pedida por Gus el 2026-12-19) ———
   // Si en un ejercicio lleva dos semanas seguidas (semanas de calendario,
   // lunes a domingo; repetir dentro de la misma semana no cuenta como
@@ -243,13 +1002,21 @@
   // No cuentan calentamiento ni la serie descendente (drop). Quedan fuera
   // los ejercicios por tiempo (planks, cardio) y los sin peso registrado.
   function repsTopForSet(ex, idx) {
-    // Bloques tipo «1x8-10 y 2x10-12» / «2x8-12 y 1x12-15»: tope por serie.
-    const blocks = [...String(ex.targetReps || "").matchAll(/(\d+)\s*x\s*\d+\s*-\s*(\d+)/g)];
+    const target = String(ex.targetReps || "").trim();
+    // Lista por serie tipo «8, 8, 10, 12» (hip thrust de Karla): cada
+    // número es el tope de su serie, en orden.
+    if (/^\d+(\s*,\s*\d+)+$/.test(target)) {
+      const tops = target.split(",").map((n) => Number(n.trim()));
+      return tops[Math.min(idx, tops.length - 1)];
+    }
+    // Bloques tipo «1x8-10 y 2x10-12», «2x8-12 y 1x12-15» o «3x10»:
+    // tope por serie expandiendo cada bloque. Series de más sobre el plan
+    // usan el tope del último bloque.
+    const blocks = [...target.matchAll(/(\d+)\s*x\s*(?:\d+\s*-\s*)?(\d+)/g)];
     if (blocks.length) {
       const tops = [];
       for (const b of blocks) for (let i = 0; i < Number(b[1]); i++) tops.push(Number(b[2]));
-      if (tops.length === ex.sets && tops[idx] != null) return tops[idx];
-      if (tops.length === ex.sets && idx >= tops.length) return tops[tops.length - 1];
+      if (tops.length) return tops[Math.min(idx, tops.length - 1)];
     }
     if (idx > 0 && ex.hasBackOff && ex.backOffRepsMax != null) return ex.backOffRepsMax;
     return ex.repsMax;
@@ -257,22 +1024,29 @@
 
   function weightUpExcluded(ex) {
     if (!ex || ex.repsMax == null) return true;
-    if (/plank|cardio/i.test(ex.name || "")) return true;
+    if (/plank|plancha|cardio/i.test(ex.name || "")) return true;
     if (/cardiovascular/i.test(ex.muscle || "")) return true;
     if (/\b(seg|min)\b/i.test(ex.targetReps || "")) return true;
     return false;
   }
 
-  // Una sesión cumple si todas sus series de trabajo (sin calentamiento ni
-  // descendente) tienen peso > 0 y reps al tope de su bloque, y hay al
-  // menos las series previstas. Devuelve el vector de pesos o null.
+  // Comportamiento ante series extra/eliminadas/descendentes (coherente y
+  // estricto, como la regla de Gus):
+  // - Cuentan solo las series de trabajo previstas (sin calentamiento ni
+  //   descendente tipo drop; el back-off normal sí cuenta, con su peso).
+  // - Serie eliminada (menos de las previstas): no cumple esa semana.
+  // - Serie extra (más de las previstas): se ignoran las que sobran; ni
+  //   ayudan ni bloquean. Cuentan las primeras previstas, en orden.
+  // - Descendente (drop): ignorada del todo, su peso puede cambiar entre
+  //   semanas sin bloquear el aviso.
+  // Devuelve el vector de pesos de las series previstas o null.
   function qualifyingWeights(ex, sets) {
-    const working = (sets || []).filter((s) => s.type !== "warmup" && s.type !== "drop");
+    const working = (sets || []).filter(isWorkingSet);
     const plannedDrop = (ex.setTypes || []).filter((t) => t === "drop" || t === "warmup").length;
     const planned = Math.max(1, (ex.sets || 1) - plannedDrop);
     if (working.length < planned) return null;
     const weights = [];
-    for (let i = 0; i < working.length; i++) {
+    for (let i = 0; i < planned; i++) {
       const w = Number(working[i].weight);
       const r = Number(working[i].reps);
       const top = repsTopForSet(ex, i);
@@ -282,10 +1056,20 @@
     return weights;
   }
 
-  function getWeightUpNotice(ex, history) {
+  // Recencia del aviso: la segunda semana que cumple tiene que ser de
+  // hace como mucho 28 días. Margen para una enfermedad/viaje corto sin
+  // perder el aviso, pero un cumplimiento de hace meses ya no refleja la
+  // fuerza de hoy y no debe seguir avisando (antes: enero avisaba en
+  // diciembre). Pasado ese plazo hay que volver a cumplir dos semanas.
+  const WEIGHT_UP_RECENCY_MS = 28 * 24 * 3600 * 1000;
+
+  function getWeightUpNotice(ex, history, now = new Date()) {
     if (weightUpExcluded(ex)) return null;
     const hist = history || (typeof store !== "undefined" ? store.history : []) || [];
-    // Sesión más reciente de cada semana (lunes) en la que aparece el ejercicio.
+    // Sesiones de cada semana (lunes) en la que aparece el ejercicio.
+    // Varias sesiones la misma semana: cuenta la más reciente que cumple;
+    // una segunda sesión floja (fatiga) no enmascara la buena de esa
+    // semana. Si ninguna cumple, esa semana no cumple y corta la racha.
     const byWeek = new Map();
     const sorted = [...hist]
       .filter((h) => h && !h.isCardio && h.exercises && h.finishedAt)
@@ -295,83 +1079,158 @@
       if (!match) continue;
       const monday = startOfWeekMonday(new Date(h.finishedAt));
       const key = localDateKey(monday);
-      if (!byWeek.has(key)) byWeek.set(key, { monday, sets: match.sets });
+      if (!byWeek.has(key)) byWeek.set(key, { monday, sessions: [] });
+      byWeek.get(key).sessions.push({ finishedAt: h.finishedAt, sets: match.sets });
     }
     const weeks = [...byWeek.values()].sort((a, b) => b.monday - a.monday);
     if (weeks.length < 2) return null;
     const [latest, previous] = weeks;
     // Dos semanas seguidas de calendario, sin hueco entre ellas.
     if (Math.round((latest.monday - previous.monday) / 86400000) !== 7) return null;
-    const wLatest = qualifyingWeights(ex, latest.sets);
-    const wPrevious = qualifyingWeights(ex, previous.sets);
-    if (!wLatest || !wPrevious) return null;
-    // Mismo peso serie a serie en ambas semanas.
+    const qualifyingOf = (week) => {
+      for (const sess of week.sessions) {
+        const w = qualifyingWeights(ex, sess.sets);
+        if (w) return { weights: w, finishedAt: sess.finishedAt };
+      }
+      return null;
+    };
+    const qLatest = qualifyingOf(latest);
+    const qPrevious = qualifyingOf(previous);
+    if (!qLatest || !qPrevious) return null;
+    // Aviso caducado: ver WEIGHT_UP_RECENCY_MS.
+    const ageMs = now.getTime() - new Date(qLatest.finishedAt).getTime();
+    if (!(ageMs >= 0 && ageMs <= WEIGHT_UP_RECENCY_MS)) return null;
+    // Mismo peso serie a serie en ambas semanas (incluido el back-off:
+    // si su peso cambia, no es «el mismo peso» y no avisa).
+    const wLatest = qLatest.weights;
+    const wPrevious = qPrevious.weights;
     if (wLatest.length !== wPrevious.length) return null;
     if (!wLatest.every((w, i) => w === wPrevious[i])) return null;
-    const isIso = ex.name && /lateral|p[aá]jaro|curl.*polea|martillo|tr[ií]ceps.*polea/i.test(ex.name);
-    const step = isIso ? 1.25 : 2.5;
+    const step = progressionStep(ex, wLatest[0]);
     return {
       weight: wLatest[0],
       nextWeight: Math.round((wLatest[0] + step) * 100) / 100,
+      step,
       weeks: 2,
+    };
+  }
+
+  // Precarga de la primera serie (fuente única): último peso usado, y
+  // solo se precarga peso nuevo si el aviso de las dos semanas dispara.
+  // Ni el RIR ni llegar al tope una semana suben la precarga por su cuenta.
+  function initialWeightForExercise(ex, now) {
+    const notice = getWeightUpNotice(ex, undefined, now);
+    if (notice) return notice.nextWeight;
+    const last = typeof getLast === "function" ? getLast(ex.id) : null;
+    if (last && last.weight != null) return last.weight;
+    // Cardio/tiempo/peso corporal sin marca: 0, sin inventar peso. El
+    // resto sin marca queda vacío para teclearlo.
+    if (isOptionalWeightExercise(ex) && (isCardioExercise(ex) || isTimeExercise(ex) ||
+        (ex.seedLast && Number(ex.seedLast.weight) === 0))) return 0;
+    return null;
+  }
+
+  // Datos iniciales de un ejercicio en sesión (al empezar y al sustituir):
+  // parámetros del ejercicio (series/tipos, RIR objetivo, notas) y
+  // precarga según la fuente única. autoWeight/autoReps marcan lo
+  // precargado: lo tecleado a mano pasa a manual y ya no se pisa.
+  function buildInitialExerciseData(ex) {
+    const last = typeof getLast === "function" ? getLast(ex.id) : null;
+    const startWeight = initialWeightForExercise(ex);
+    return {
+      sets: Array.from({ length: ex.sets || 3 }, (_, i) => ({
+        type: (ex.setTypes && ex.setTypes[i]) || "normal",
+        weight: i === 0 ? startWeight : null,
+        reps: last && last.reps != null ? last.reps : null,
+        rir: ex.rir != null ? ex.rir : (last && last.rir != null ? clampRir(last.rir) : null),
+        done: false,
+        autoWeight: true,
+        autoReps: true,
+        isPR: false,
+      })),
+      notes: ex.notes || "",
     };
   }
   // ——— Fin subir de peso ———
 
-  function checkSetPR(exId, weight, reps) {
+  // ——— PR: una sola definición en toda la app ———
+  // Récord = serie de trabajo (ni calentamiento ni descendente) cuyo 1RM
+  // estimado supera estrictamente el mejor 1RM histórico de series de
+  // trabajo del ejercicio. Sin histórico previo no hay PR (es la primera
+  // marca, no un récord). La misma definición usan la etiqueta 🏆 en
+  // sesión, el resumen final y la gráfica. La descendente histórica no
+  // bloquea y el calentamiento nunca cuenta.
+  function bestHistoric1RM(exId, history, stored) {
+    const hist = history || (typeof store !== "undefined" ? store.history : []) || [];
+    let best = 0;
+    for (const h of hist) {
+      if (!h || h.isCardio || !h.exercises) continue;
+      const match = h.exercises.find((e) => e.exerciseId === exId);
+      if (!match || !match.sets) continue;
+      for (const set of match.sets) {
+        if (!isWorkingSet(set)) continue;
+        const est = calc1RM(set.weight, set.reps);
+        if (est > best) best = est;
+      }
+    }
+    // Marca de partida (seedLast) como base si aún no hay historial que
+    // la supere; tras entrenar, lastByExercise ya está en el historial.
+    const last = stored !== undefined ? stored
+      : (typeof store !== "undefined" ? store.lastByExercise[exId] : null);
+    if (last && last.weight != null) {
+      const est = calc1RM(last.weight, last.reps);
+      if (est > best) best = est;
+    }
+    return best;
+  }
+
+  function checkSetPR(exId, weight, reps, opts = {}) {
     const w = Number(weight);
     const r = Number(reps);
     if (!Number.isFinite(w) || !Number.isFinite(r) || w <= 0 || r <= 0) return null;
+    if (opts.type && !isWorkingSet({ type: opts.type })) return null;
+    if (opts.ex && (isCardioExercise(opts.ex) || isTimeExercise(opts.ex))) return null;
     const est1RM = calc1RM(w, r);
-  
-    let maxHistoricWeight = 0;
-    let maxHistoric1RM = 0;
-    let maxRepsAtWeight = 0;
-  
-    if (store.history && store.history.length > 0) {
-      for (const h of store.history) {
-        if (h.isCardio || !h.exercises) continue;
-        const match = h.exercises.find((e) => e.exerciseId === exId);
-        if (!match || !match.sets) continue;
-        for (const s of match.sets) {
-          if (s.type === "warmup") continue;
-          const sw = Number(s.weight) || 0;
-          const sr = Number(s.reps) || 0;
-          if (sw > maxHistoricWeight) maxHistoricWeight = sw;
-          const s1rm = calc1RM(sw, sr);
-          if (s1rm > maxHistoric1RM) maxHistoric1RM = s1rm;
-          if (sw >= w && sr > maxRepsAtWeight) maxRepsAtWeight = sr;
-        }
-      }
+    let baseline = bestHistoric1RM(exId, opts.history, opts.stored);
+    // La sesión en curso también cuenta: repetir la misma marca en la
+    // serie siguiente no vuelve a batir el récord.
+    for (const set of opts.currentSets || []) {
+      if (!set || !set.done || !isWorkingSet(set)) continue;
+      const est = calc1RM(set.weight, set.reps);
+      if (est > baseline) baseline = est;
     }
-  
-    const stored = store.lastByExercise[exId];
-    if (stored && stored.weight != null) {
-      const sw = Number(stored.weight) || 0;
-      const sr = Number(stored.reps) || 0;
-      if (sw > maxHistoricWeight) maxHistoricWeight = sw;
-      const s1rm = calc1RM(sw, sr);
-      if (s1rm > maxHistoric1RM) maxHistoric1RM = s1rm;
-      if (sw >= w && sr > maxRepsAtWeight) maxRepsAtWeight = sr;
+    if (baseline === 0) return null;
+    if (est1RM > baseline) {
+      return { isPR: true, type: "1RM", value: est1RM, prev: baseline, label: `1RM: ${est1RM} kg` };
     }
-  
-    if (maxHistoric1RM === 0 && maxHistoricWeight === 0) {
-      return null;
-    }
-  
-    if (est1RM > maxHistoric1RM) {
-      return { isPR: true, type: "1RM", value: est1RM, label: `1RM: ${est1RM} kg` };
-    }
-    if (w > maxHistoricWeight) {
-      return { isPR: true, type: "weight", value: w, label: `Peso: ${w} kg` };
-    }
-    if (w >= maxHistoricWeight && r > maxRepsAtWeight) {
-      return { isPR: true, type: "reps", value: r, label: `${r} reps` };
-    }
-  
     return null;
   }
-  
+
+  // Recalcula las etiquetas 🏆 de un ejercicio de la sesión en curso, en
+  // orden de serie contra el histórico: cada serie que supera todo lo
+  // anterior (histórico + series previas de hoy) es PR y sube el listón.
+  // Así la etiqueta se limpia sola al desmarcar, bajar peso/reps, pasar a
+  // calentamiento/descendente o borrar una serie, y aparece si al editar
+  // se supera la marca. Devuelve { prs: [índices], baseline, best }.
+  function recalculateExercisePRs(exId, sets, ex) {
+    const baseline = bestHistoric1RM(exId);
+    let bar = baseline;
+    const prs = [];
+    (sets || []).forEach((set, idx) => {
+      const eligible = set.done && isWorkingSet(set) &&
+        !(ex && (isCardioExercise(ex) || isTimeExercise(ex)));
+      const est = eligible ? calc1RM(set.weight, set.reps) : 0;
+      if (baseline > 0 && est > bar) {
+        set.isPR = true;
+        bar = est;
+        prs.push(idx);
+      } else {
+        set.isPR = false;
+      }
+    });
+    return { prs, baseline, best: bar };
+  }
+
   function renderSvgLineChart(points, width = 340, height = 160, unit = "kg") {
     if (!points || points.length === 0) {
       return `<div class="empty-state" style="padding:20px"><p>Sin datos suficientes aún</p></div>`;
@@ -409,7 +1268,7 @@
       .map(
         (c) => `
       <circle cx="${c.x}" cy="${c.y}" r="3.5" fill="#007aff" stroke="#18181b" stroke-width="2"/>
-      <text x="${c.x}" y="${c.y - 7}" font-size="9" fill="#e4e4e7" text-anchor="middle" font-weight="700">${c.val}</text>
+      <text x="${c.x}" y="${c.y - 7}" font-size="9" fill="#e4e4e7" text-anchor="middle" font-weight="700">${escapeHtml(c.val)}</text>
     `
       )
       .join("");
@@ -431,8 +1290,11 @@
   }
   
   function getWeeklyMuscleVolume(history, routList, now = new Date()) {
+    // Semana lunes 00:00 -> lunes siguiente 00:00 (fin exclusivo): un
+    // entreno del lunes por la mañana cuenta en su semana.
     const monday = startOfWeekMonday(now);
-    const sunday = new Date(monday.getTime() + 7 * 24 * 3600 * 1000 - 1);
+    const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+    const sunday = new Date(nextMonday.getTime() - 1);
   
     const volume = {
       Pecho: 0,
@@ -450,7 +1312,7 @@
       for (const h of history) {
         if (h.isCardio) continue;
         const finished = new Date(h.finishedAt);
-        if (finished < monday || finished > sunday) continue;
+        if (!(finished >= monday && finished < nextMonday)) continue;
         for (const ex of h.exercises || []) {
           const rawMuscle = ex.muscle || findExerciseMuscle(ex.exerciseId);
           const muscle = normalizeMuscle(rawMuscle);
@@ -463,6 +1325,95 @@
     return { monday, sunday, volume };
   }
   
+  // ¿Arranca el descanso tras completar esta serie? No tras la última
+  // serie del ejercicio, no antes de una descendente (se baja peso sin
+  // descanso) y no en mitad de una superserie (tras el primer ejercicio
+  // se pasa directo al segundo; el descanso va tras el segundo).
+  function isSupersetFirst(exList, exIdx) {
+    const ex = exList && exList[exIdx];
+    const next = exList && exList[exIdx + 1];
+    if (!ex || !next) return false;
+    if (ex.superset && next.superset && ex.superset === next.superset) return true;
+    // Parejas de Karla: ambos dicen Superserie y el primero lleva un
+    // descanso simbólico (15 s) porque se enlaza con el segundo.
+    return /superserie/i.test(ex.name || "") && /superserie/i.test(next.name || "") &&
+      ex.restSecs != null && Number(ex.restSecs) <= 20;
+  }
+  function shouldStartRest(exList, exIdx, sets, sIdx) {
+    if (!sets || sIdx >= sets.length - 1) return false; // última serie
+    if (sets[sIdx + 1] && sets[sIdx + 1].type === "drop") return false;
+    if (isSupersetFirst(exList, exIdx)) return false;
+    return true;
+  }
+
+  // Límites de cordura al marcar una serie hecha: bloquea lo imposible
+  // (0 reps, peso 0 en ejercicio con peso, cifras enormes) y pide
+  // confirmación si el peso se desvía mucho del de referencia (un dígito
+  // de más: 750 kg, o 120 reps). No bloquea progresiones normales.
+  function sanityCheckSet({ weight, reps, refWeight, type, optionalWeight, repsMax }) {
+    const w = Number(weight);
+    const r = Number(reps);
+    if (!Number.isFinite(r) || r <= 0) return { error: "Introduce las reps (más de 0)" };
+    if (!Number.isFinite(w) || w < 0 || (w === 0 && !optionalWeight)) {
+      return { error: "Introduce un peso mayor que 0" };
+    }
+    if (w > 500) return { error: `Peso imposible: ${fmtWeight(w)} kg. Revisa el número` };
+    if (r > 600) return { error: `Reps imposibles: ${r}. Revisa el número` };
+    const ref = Number(refWeight);
+    if (Number.isFinite(ref) && ref > 0 && w > 0) {
+      const tooHigh = w > Math.max(ref * 1.5, ref + 20);
+      // Bajar mucho es normal en calentamiento, descendente y back-off;
+      // solo se pregunta en series de trabajo que no sean la descendente.
+      const tooLow = type === "normal" || type === "failure" ? w < ref * 0.5 : false;
+      if (tooHigh || tooLow) {
+        return { confirm: `¿Seguro? ${fmtWeight(w)} kg se aleja mucho de tu referencia (${fmtWeight(ref)} kg).` };
+      }
+    } else if (w > 300) {
+      return { confirm: `¿Seguro? ${fmtWeight(w)} kg es un peso muy alto.` };
+    }
+    const repsConfirmAt = Math.max(60, (Number(repsMax) || 0) * 3);
+    if (r > repsConfirmAt) return { confirm: `¿Seguro? ${r} reps es mucho más de lo habitual.` };
+    return { ok: true };
+  }
+
+  // Duración de sesión sin contar la noche: la sesión acumula
+  // durationBaseMs de tramos anteriores y resumedAt marca el tramo actual.
+  // Si se retoma tras una pausa larga (>3 h desde la última actividad,
+  // p. ej. al día siguiente), el tramo anterior se cierra en la última
+  // actividad registrada y el reloj sigue desde ahora: la noche no cuenta.
+  // Pausas normales de gimnasio (<3 h, móvil bloqueado) sí cuentan.
+  const SESSION_RESUME_GAP_MS = 3 * 3600 * 1000;
+  function sessionDurationMs(sess, now = new Date()) {
+    if (!sess || !sess.startedAt) return 0;
+    const base = Number(sess.durationBaseMs) || 0;
+    const resumed = new Date(sess.resumedAt || sess.startedAt).getTime();
+    if (!Number.isFinite(resumed)) return base;
+    return base + Math.max(0, now.getTime() - resumed);
+  }
+  function resumeSessionClock(sess, now = new Date()) {
+    if (!sess || !sess.startedAt) return sess;
+    const started = new Date(sess.startedAt).getTime();
+    if (!sess.resumedAt) {
+      // Sesión de formato antiguo: si empezó otro día y no sabemos cuándo
+      // se paró, la duración de hoy empieza ahora (no se inventa la noche).
+      const sameDay = localDateKey(new Date(started)) === localDateKey(now);
+      sess.durationBaseMs = Number(sess.durationBaseMs) || 0;
+      sess.resumedAt = sameDay ? sess.startedAt : now.toISOString();
+      sess.lastSeenAt = now.toISOString();
+      return sess;
+    }
+    const lastSeen = new Date(sess.lastSeenAt || sess.resumedAt).getTime();
+    if (Number.isFinite(lastSeen) && now.getTime() - lastSeen > SESSION_RESUME_GAP_MS) {
+      const resumed = new Date(sess.resumedAt).getTime();
+      sess.durationBaseMs = (Number(sess.durationBaseMs) || 0) + Math.max(0, lastSeen - resumed);
+      sess.resumedAt = now.toISOString();
+      // Sin esto, cada tick del reloj volvería a «retomar» y congelaría
+      // la duración en la base acumulada.
+      sess.lastSeenAt = now.toISOString();
+    }
+    return sess;
+  }
+
   function calcBwWeeklyStats(bwList, targetDateStr = localDateKey()) {
     const targetDate = parseLocalDate(targetDateStr);
     const monday = startOfWeekMonday(targetDate);
@@ -544,14 +1495,21 @@
   }
   
   function exportBackupJSON() {
+    let restSecsByEx = {};
+    try {
+      restSecsByEx = sanitizeRestSecsByEx(loadRestByExercise(), false) || {};
+    } catch (e) {}
     const data = {
       app: "Gus Fitness",
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       store,
       dietPrefs,
       bodyWeights,
-      restSecsByEx: JSON.parse(localStorage.getItem(REST_BY_EXERCISE_KEY) || "{}"),
+      // Las dietas del constructor (Gustavo y Karla) también van en la copia.
+      miDieta,
+      restSecsByEx,
+      restSecs: loadRestPref(),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -564,41 +1522,142 @@
     URL.revokeObjectURL(url);
     toast("Copia de seguridad descargada ✓");
   }
-  
+
+  // Aplica una copia ya validada por validateBackup. Si algún guardado
+  // falla, se vuelve a los datos anteriores (memoria y localStorage).
+  function applyBackup(clean) {
+    const prev = { store, dietPrefs, bodyWeights, miDieta, bwSelectedDate, bwDraft };
+    const keys = [
+      STORAGE_KEY,
+      DIET_OPTION_KEY,
+      DIET_FOOD_KEY,
+      BODY_WEIGHT_KEY,
+      MI_DIETA_KEY,
+      REST_BY_EXERCISE_KEY,
+      REST_PREF_KEY,
+    ];
+    const prevRaw = {};
+    for (const k of keys) {
+      try {
+        prevRaw[k] = localStorage.getItem(k);
+      } catch (e) {
+        prevRaw[k] = null;
+      }
+    }
+    try {
+      store = clean.store;
+      if (clean.dietPrefs) dietPrefs = clean.dietPrefs;
+      if (clean.bodyWeights) {
+        bodyWeights = clean.bodyWeights;
+        bwSelectedDate = null;
+        bwDraft = null;
+      }
+      if (clean.miDieta) miDieta = clean.miDieta;
+      if (!saveStore()) throw new Error("No se pudo guardar el historial");
+      if (clean.dietPrefs) {
+        localStorage.setItem(DIET_OPTION_KEY, JSON.stringify(dietPrefs.options));
+        localStorage.setItem(DIET_FOOD_KEY, JSON.stringify(dietPrefs.foods));
+      }
+      if (clean.bodyWeights && !saveBodyWeights()) {
+        throw new Error("No se pudo guardar el peso corporal");
+      }
+      if (clean.miDieta && !saveMiDieta()) throw new Error("No se pudieron guardar las dietas");
+      if (clean.restSecsByEx) {
+        localStorage.setItem(REST_BY_EXERCISE_KEY, JSON.stringify(clean.restSecsByEx));
+      }
+      if (clean.restSecs != null) {
+        localStorage.setItem(REST_PREF_KEY, String(clean.restSecs));
+      }
+      selectedSetByExercise = {};
+      return true;
+    } catch (err) {
+      console.error(err);
+      store = prev.store;
+      dietPrefs = prev.dietPrefs;
+      bodyWeights = prev.bodyWeights;
+      miDieta = prev.miDieta;
+      bwSelectedDate = prev.bwSelectedDate;
+      bwDraft = prev.bwDraft;
+      for (const k of keys) {
+        try {
+          if (prevRaw[k] == null) localStorage.removeItem(k);
+          else localStorage.setItem(k, prevRaw[k]);
+        } catch (e) {}
+      }
+      return false;
+    }
+  }
+
   function importBackupJSON(file) {
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast("La copia es demasiado grande; no se ha tocado ningún dato");
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => toast("No se pudo leer el archivo de copia");
     reader.onload = (e) => {
+      let data;
       try {
-        const data = JSON.parse(e.target.result);
-        if (!data || !data.store) throw new Error("Formato no válido");
-        store = data.store;
-        if (data.dietPrefs) dietPrefs = data.dietPrefs;
-        if (data.bodyWeights) bodyWeights = data.bodyWeights;
-        saveStore();
-        if (data.dietPrefs) {
-          saveDietOptions();
-          saveDietFoods();
-        }
-        if (data.bodyWeights) saveBodyWeights();
-        if (data.restSecsByEx) {
-          localStorage.setItem(REST_BY_EXERCISE_KEY, JSON.stringify(data.restSecsByEx));
-        }
-        toast("Copia restaurada correctamente ✓");
-        render();
+        data = JSON.parse(e.target.result);
       } catch (err) {
-        console.error(err);
-        toast("Error al leer el archivo de copia");
+        toast("Copia no válida: no se ha tocado ningún dato");
+        return;
       }
+      // Validar y sanear TODO antes de sustituir nada: si no valida, fuera.
+      const clean = validateBackup(data);
+      if (!clean) {
+        toast("Copia no válida: no se ha tocado ningún dato");
+        return;
+      }
+      const dietasTexto = clean.miDieta
+        ? DIETA_PERFILES.map(
+            (perfil) => `${perfil.name}: ${clean.miDieta.perfiles[perfil.id].guardadas.length}`
+          ).join(", ")
+        : "la copia no trae dietas (se quedan las actuales)";
+      const pesoTexto = clean.bodyWeights
+        ? `${clean.bodyWeights.length} registros`
+        : "la copia no trae peso corporal (se queda el actual)";
+      const fechaTexto = clean.exportedAt ? fmtDateShort(clean.exportedAt) : "fecha desconocida";
+      const confirmado = confirm(
+        `¿Restaurar esta copia (${fechaTexto})?\n\n` +
+          `Historial: ${clean.store.history.length} sesiones\n` +
+          `Dietas guardadas: ${dietasTexto}\n` +
+          `Peso corporal: ${pesoTexto}\n\n` +
+          "Esto sustituye tus datos actuales."
+      );
+      if (!confirmado) {
+        toast("Restauración cancelada");
+        return;
+      }
+      if (!applyBackup(clean)) {
+        toast("No se pudo guardar la copia restaurada; se quedan tus datos anteriores");
+        render();
+        return;
+      }
+      toast("Copia restaurada correctamente ✓");
+      render();
     };
     reader.readAsText(file);
   }
-  
-  function exportHistoryCSV() {
-    if (!store.history || store.history.length === 0) {
-      toast("No hay historial para exportar");
-      return;
+
+  // Botones de copia/restaurar/CSV (Hoy; la vista Revisión muerta los reusa).
+  function bindBackupButtons(main) {
+    const btnExp = $("#btn-export-backup", main);
+    if (btnExp) btnExp.onclick = () => exportBackupJSON();
+    const inImp = $("#input-import-backup", main);
+    if (inImp) {
+      inImp.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (file) importBackupJSON(file);
+      };
     }
+    const btnCsv = $("#btn-export-csv", main);
+    if (btnCsv) btnCsv.onclick = () => exportHistoryCSV();
+  }
+
+  function buildHistoryCSV(history) {
     const headers = [
       "Fecha",
       "Hora",
@@ -614,12 +1673,12 @@
       "Notas",
     ];
     const rows = [];
-    for (const h of store.history) {
+    for (const h of history || []) {
       const d = new Date(h.finishedAt);
       const dateStr = d.toLocaleDateString("es-ES");
       const timeStr = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
       const routineName = h.routineName || "Entreno";
-  
+
       if (h.isCardio) {
         rows.push([
           dateStr,
@@ -633,16 +1692,16 @@
           `${h.durationMinutes || 0} min`,
           h.rpe != null ? `RPE ${h.rpe}` : "—",
           "—",
-          `Distancia: ${h.distance || "—"} km, FC: ${h.hrAvg || "—"} ppm, ${h.notes || ""}`,
+          `Distancia: ${h.distance != null ? h.distance : "—"} km, FC: ${h.hrAvg != null ? h.hrAvg : "—"} ppm, ${h.notes || ""}`,
         ]);
         continue;
       }
-  
+
       for (const ex of h.exercises || []) {
         const exName = ex.name || "Ejercicio";
         const muscle = ex.muscle || findExerciseMuscle(ex.exerciseId) || "";
-        (ex.sets || []).forEach((s, idx) => {
-          const est1RM = s.weight && s.reps ? calc1RM(s.weight, s.reps) : "—";
+        (ex.sets || []).forEach((set, idx) => {
+          const est1RM = set.weight && set.reps ? calc1RM(set.weight, set.reps) : "—";
           rows.push([
             dateStr,
             timeStr,
@@ -650,23 +1709,31 @@
             exName,
             muscle,
             idx + 1,
-            s.type || "normal",
-            s.weight != null ? s.weight : "—",
-            s.reps != null ? s.reps : "—",
-            s.rir != null ? s.rir : "—",
+            set.type || "normal",
+            set.weight != null ? set.weight : "—",
+            set.reps != null ? set.reps : "—",
+            set.rir != null ? set.rir : "—",
             est1RM,
             ex.notes || "",
           ]);
         });
       }
     }
-  
-    const csvContent =
+
+    return (
       "\uFEFF" +
-      [headers, ...rows]
-        .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";"))
-        .join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      [headers, ...rows].map((row) => row.map(csvCell).join(";")).join("\n")
+    );
+  }
+
+  function exportHistoryCSV() {
+    if (!store.history || store.history.length === 0) {
+      toast("No hay historial para exportar");
+      return;
+    }
+    const blob = new Blob([buildHistoryCSV(store.history)], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -677,7 +1744,7 @@
     URL.revokeObjectURL(url);
     toast("Historial CSV descargado ✓");
   }
-  
+
   function openSetTypePicker(exId, sIdx, main) {
     const sess = store.activeSession;
     if (!sess || !sess.exercises[exId] || !sess.exercises[exId].sets[sIdx]) return;
@@ -733,6 +1800,8 @@
       $$(".set-type-opt", wrap).forEach((btn) => {
         btn.onclick = () => {
           set.type = btn.dataset.type;
+          const exObj = (sess.exerciseList || []).find((e) => e.id === exId);
+          recalculateExercisePRs(exId, sets, exObj);
           saveStore();
           closeModal();
           renderSession(main);
@@ -749,6 +1818,8 @@
           }
           if (confirm(`¿Eliminar la Serie #${sIdx + 1}?`)) {
             sets.splice(sIdx, 1);
+            const exObj = (sess.exerciseList || []).find((e) => e.id === exId);
+            recalculateExercisePRs(exId, sets, exObj);
             saveStore();
             closeModal();
             renderSession(main);
@@ -875,7 +1946,7 @@
         }
       });
   
-      $(".btn-step", wrap).forEach((btn) => {
+      $$(".btn-step", wrap).forEach((btn) => {
         btn.onclick = () => {
           const delta = Number(btn.dataset.delta);
           target = Math.max(0, Math.round((target + delta) * 100) / 100);
@@ -884,9 +1955,9 @@
         };
       });
   
-      $(".bar-opt", wrap).forEach((btn) => {
+      $$(".bar-opt", wrap).forEach((btn) => {
         btn.onclick = () => {
-          $(".bar-opt", wrap).forEach((b) => b.classList.remove("active"));
+          $$(".bar-opt", wrap).forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
           bar = Number(btn.dataset.bar);
           renderCalcBox(wrap);
@@ -920,6 +1991,8 @@
         let sessionBestW = 0;
         let sessionBest1RM = 0;
         for (const s of match.sets) {
+          // Misma definición que el PR: calentamiento y descendente fuera.
+          if (!isWorkingSet(s)) continue;
           const w = Number(s.weight) || 0;
           const r = Number(s.reps) || 0;
           if (w > sessionBestW) sessionBestW = w;
@@ -928,6 +2001,7 @@
           if (w > maxWeight) maxWeight = w;
           if (est > max1RM) max1RM = est;
         }
+        if (sessionBestW <= 0 && sessionBest1RM <= 0) continue;
         sessions.push({
           date: h.finishedAt,
           sets: match.sets,
@@ -974,7 +2048,7 @@
           <div class="chart-hist-row">
             <div class="chart-hist-date">${fmtDateShort(s.date)}</div>
             <div class="chart-hist-sets">
-              ${s.sets.map((st) => `<span class="set-chip">${fmtWeight(st.weight)}×${st.reps}${st.rir != null ? ` @${st.rir}` : ""}</span>`).join("")}
+              ${s.sets.map((st) => `<span class="set-chip">${fmtWeight(st.weight)}×${escapeHtml(st.reps)}${st.rir != null ? ` @${escapeHtml(st.rir)}` : ""}</span>`).join("")}
             </div>
           </div>
         `
@@ -1147,6 +2221,10 @@
           if (!sess.exerciseList) sess.exerciseList = routine.exercises.map((e) => ({ ...e }));
           sess.exerciseList = sess.exerciseList.filter((e) => e.id !== exId);
           delete sess.exercises[exId];
+          delete selectedSetByExercise[exId];
+          if (sess.currentExId === exId) {
+            sess.currentExId = sess.exerciseList[0] ? sess.exerciseList[0].id : null;
+          }
           saveStore();
           renderSession(main);
           toast("Ejercicio eliminado de la sesión");
@@ -1155,42 +2233,63 @@
     });
   }
   
+  // Sustitución en la sesión: entra el ejercicio completo (objetivo,
+  // descendente/back-off, RIR, descanso, notas, tipos de serie) con datos
+  // frescos precargados como al empezar, y salen los datos del antiguo
+  // (sin fantasmas en el historial). No se puede sustituir por un
+  // ejercicio ya presente en la sesión (sin duplicados compartiendo datos).
+  function substituteExerciseInSession(sess, exId, newEx) {
+    if (!sess || !newEx || newEx.id === exId) return false;
+    const list = sess.exerciseList || [];
+    const idx = list.findIndex((x) => x.id === exId);
+    if (idx < 0) return false;
+    if (list.some((x) => x.id === newEx.id)) return false;
+    list[idx] = {
+      ...newEx,
+      setTypes: newEx.setTypes ? [...newEx.setTypes] : newEx.setTypes,
+      setReps: newEx.setReps ? [...newEx.setReps] : newEx.setReps,
+      seedLast: newEx.seedLast ? { ...newEx.seedLast } : newEx.seedLast,
+    };
+    delete sess.exercises[exId];
+    sess.exercises[newEx.id] = buildInitialExerciseData(list[idx]);
+    if (sess.currentExId === exId) sess.currentExId = newEx.id;
+    return true;
+  }
+
   function openSubstituteModal(exId, main) {
     const sess = store.activeSession;
     if (!sess) return;
     const routine = routines.find((r) => r.id === sess.routineId);
     if (!routine) return;
-    const currentEx = (sess.exerciseList || routine.exercises).find((e) => e.id === exId);
-    const currentMuscle = currentEx ? findExerciseMuscle(currentEx.id) : null;
-  
+    const sessionList = sess.exerciseList || routine.exercises;
+    const currentEx = sessionList.find((e) => e.id === exId);
+    const currentMuscle = currentEx ? normalizeMuscle(currentEx.muscle) : null;
+    const inSession = new Set(sessionList.map((e) => e.id));
+
     const allExercises = [];
     const seenIds = new Set();
     for (const r of routines) {
       for (const e of r.exercises) {
-        if (!seenIds.has(e.id) && e.id !== exId) {
+        // Fuera el actual y los ya presentes en la sesión (duplicados).
+        if (!seenIds.has(e.id) && !inSession.has(e.id)) {
           seenIds.add(e.id);
-          allExercises.push({
-            id: e.id,
-            name: e.name,
-            muscle: findExerciseMuscle(e.id),
-            sets: e.sets || 3,
-            repsMin: e.repsMin,
-            repsMax: e.repsMax,
-          });
+          allExercises.push({ ...e }); // ejercicio completo, no recortado
         }
       }
     }
-  
+
     allExercises.sort((a, b) => {
-      if (a.muscle === currentMuscle && b.muscle !== currentMuscle) return -1;
-      if (b.muscle === currentMuscle && a.muscle !== currentMuscle) return 1;
+      const ma = normalizeMuscle(a.muscle);
+      const mb = normalizeMuscle(b.muscle);
+      if (ma === currentMuscle && mb !== currentMuscle) return -1;
+      if (mb === currentMuscle && ma !== currentMuscle) return 1;
       return a.name.localeCompare(b.name);
     });
-  
+
     function renderList(query = "", wrap) {
       const q = query.toLowerCase().trim();
       const filtered = allExercises.filter(
-        (e) => e.name.toLowerCase().includes(q) || e.muscle.toLowerCase().includes(q)
+        (e) => e.name.toLowerCase().includes(q) || normalizeMuscle(e.muscle).toLowerCase().includes(q)
       );
       const container = wrap.querySelector(".substitute-list");
       if (filtered.length === 0) {
@@ -1203,47 +2302,32 @@
         <button type="button" class="substitute-item-btn" data-new-id="${escapeHtml(e.id)}">
           <div class="sub-info">
             <strong>${escapeHtml(e.name)}</strong>
-            <span class="badge-muscle ${e.muscle === currentMuscle ? "match" : ""}">${escapeHtml(e.muscle)}</span>
+            <span class="badge-muscle ${normalizeMuscle(e.muscle) === currentMuscle ? "match" : ""}">${escapeHtml(normalizeMuscle(e.muscle))}</span>
           </div>
           <span class="chevron">›</span>
         </button>
       `
         )
         .join("");
-  
-      $(".substitute-item-btn", container).forEach((btn) => {
+
+      $$(".substitute-item-btn", container).forEach((btn) => {
         btn.onclick = () => {
-          const newId = btn.dataset.newId;
-          const newObj = allExercises.find((x) => x.id === newId);
+          const newObj = allExercises.find((x) => x.id === btn.dataset.newId);
           if (!newObj) return;
-  
           if (!sess.exerciseList) sess.exerciseList = routine.exercises.map((x) => ({ ...x }));
-          const idx = sess.exerciseList.findIndex((x) => x.id === exId);
-          if (idx >= 0) {
-            sess.exerciseList[idx] = { ...newObj };
-            if (!sess.exercises[newId]) {
-              const oldSets = sess.exercises[exId]?.sets || [];
-              sess.exercises[newId] = {
-                sets: Array.from({ length: newObj.sets || 3 }, (_, i) => ({
-                  type: oldSets[i]?.type || "normal",
-                  weight: oldSets[i]?.weight || null,
-                  reps: oldSets[i]?.reps || null,
-                  rir: oldSets[i]?.rir || null,
-                  done: false,
-                  autoWeight: true,
-                })),
-                notes: sess.exercises[exId]?.notes || "",
-              };
-            }
-            saveStore();
-            closeModal();
-            renderSession(main);
-            toast(`Sustituido por "${newObj.name}"`);
+          if (!substituteExerciseInSession(sess, exId, newObj)) {
+            toast("Ese ejercicio ya está en el entreno");
+            return;
           }
+          delete selectedSetByExercise[exId];
+          saveStore();
+          closeModal();
+          renderSession(main);
+          toast(`Sustituido por "${newObj.name}"`);
         };
       });
     }
-  
+
     const html = `
       <div class="modal-header">
         <div>
@@ -1259,14 +2343,14 @@
         <div class="substitute-list"></div>
       </div>
     `;
-  
+
     openModal(html, (wrap) => {
       const input = wrap.querySelector("#substitute-search");
       renderList("", wrap);
       input.addEventListener("input", () => renderList(input.value, wrap));
     });
   }
-  
+
   function openCardioLoggerModal() {
     const activities = [
       { id: "cinta_inclinada", name: "Cinta Inclinada", icon: "🚶‍♂️", kcalPerMin: 8 },
@@ -1355,15 +2439,15 @@
         rpe = Number(rpeIn.value);
       });
   
-      $(".cardio-act-btn", wrap).forEach((btn) => {
+      $$(".cardio-act-btn", wrap).forEach((btn) => {
         btn.onclick = () => {
-          $(".cardio-act-btn", wrap).forEach((b) => b.classList.remove("active"));
+          $$(".cardio-act-btn", wrap).forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
           selectedAct = activities.find((a) => a.id === btn.dataset.id) || activities[0];
         };
       });
   
-      $(".chip-btn", wrap).forEach((btn) => {
+      $$(".chip-btn", wrap).forEach((btn) => {
         btn.onclick = () => {
           duration = Number(btn.dataset.min);
           durIn.value = duration;
@@ -1392,9 +2476,13 @@
           startedAt: new Date(Date.now() - dur * 60000).toISOString(),
         };
   
-        store.history.unshift(cardioEntry);
-        if (store.history.length > 500) store.history = store.history.slice(0, 500);
-        saveStore();
+        const prevHistory = store.history;
+        store.history = [cardioEntry, ...prevHistory].slice(0, 500);
+        if (!saveStore()) {
+          // Marcha atrás: sin duplicado al reintentar; la ventana sigue abierta.
+          store.history = prevHistory;
+          return;
+        }
         closeModal();
         toast(`Sesión de ${selectedAct.name} (${dur} min) guardada ✓`);
         render();
@@ -1406,6 +2494,8 @@
   // ——— State ———
   let dieta = null;
   let alimentos = null; // biblioteca aparte (alimentos.json), no toca la dieta
+  let alimentosPromise = null; // carga diferida: no bloquea el primer pintado
+  let alimentosLoadFailed = false;
   let calcAlimentoId = null;
   let calcCantidad = 100;
   let calcBusqueda = "";
@@ -1431,36 +2521,60 @@
   let selectedRoutineId = null;
   let selectedProgramId = null; // gustavo | karla | gustavo-en-paro | null = elegir programa
   let selectedExerciseId = null;
-  // Set on screen per exercise during a live session (falls back to first incomplete).
   let selectedSetByExercise = {};
 
   // ——— Persistence ———
   function loadStore() {
+    const empty = { lastByExercise: {}, history: [], activeSession: null };
+    let raw = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        store = {
-          lastByExercise: parsed.lastByExercise || {},
-          history: parsed.history || [],
-          activeSession: parsed.activeSession || null,
-        };
-        if (store.activeSession && !store.activeSession.startedAt) {
-          store.activeSession.startedAt = new Date().toISOString();
-        }
-      }
+      raw = localStorage.getItem(STORAGE_KEY);
     } catch (e) {
       console.warn("No se pudo cargar localStorage", e);
+      store = empty;
+      return;
     }
+    if (!raw) {
+      store = empty;
+      return;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      console.warn("Datos guardados rotos; se preservan en " + STORAGE_KEY + ".roto", e);
+      preserveBrokenRaw(STORAGE_KEY, raw);
+      store = empty;
+      return;
+    }
+    const st = { issues: 0 };
+    const clean = sanitizeStore(parsed, false, st);
+    if (!clean) {
+      console.warn("Datos guardados con forma rara; se preservan en " + STORAGE_KEY + ".roto");
+      preserveBrokenRaw(STORAGE_KEY, raw);
+      store = empty;
+      return;
+    }
+    // Si hubo que descartar/corregir algo, el original queda en la clave
+    // .roto antes de que cualquier guardado lo sobrescriba.
+    if (st.issues > 0) preserveBrokenRaw(STORAGE_KEY, raw);
+    store = clean;
+    if (store.activeSession) resumeSessionClock(store.activeSession);
   }
 
   function saveStore() {
     try {
+      if (store && store.activeSession) {
+        store.activeSession.lastSeenAt = new Date().toISOString();
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
       return true;
     } catch (e) {
       console.warn("No se pudo guardar", e);
-      toast("Error al guardar. Espacio de almacenamiento lleno.");
+      toast(
+        "⚠️ No se pudo guardar: almacenamiento lleno. Libera espacio; los cambios aún no están guardados.",
+        { error: true }
+      );
       return false;
     }
   }
@@ -1469,14 +2583,15 @@
   // (flecha, cambiar de programa, pestañas, salir de la app) nunca lo borra.
   // Solo se descarta al terminarlo o con el botón Descartar confirmado.
   function persistActiveSession() {
-    if (store && store.activeSession) saveStore();
+    if (store && store.activeSession) return saveStore();
+    return true;
   }
 
   // Vuelca a la sesión lo que haya en pantalla sin confirmar (campo a medio
-  // escribir o vaciado) y guarda. Silencioso: sin avisos al navegar.
+  // escribir o vaciado) y guarda. Solo avisa si el guardado falla.
   function flushSessionInputs() {
     const sess = store && store.activeSession;
-    if (!sess) return;
+    if (!sess) return true;
     if (typeof document !== "undefined") {
       document.querySelectorAll(".hevy-table-input").forEach((input) => {
         commitHevyInput(input.dataset.ex, Number(input.dataset.set), input.dataset.field, input.value, { silent: true });
@@ -1485,7 +2600,7 @@
         if (sess.exercises[tx.dataset.ex]) sess.exercises[tx.dataset.ex].notes = tx.value;
       });
     }
-    saveStore();
+    return saveStore();
   }
 
   function loadDietPrefs() {
@@ -1503,39 +2618,56 @@
   function saveDietOptions() {
     try {
       localStorage.setItem(DIET_OPTION_KEY, JSON.stringify(dietPrefs.options));
+      return true;
     } catch (e) {
       console.warn("No se pudo guardar opciones de dieta", e);
+      toast("⚠️ No se pudo guardar: almacenamiento lleno.", { error: true });
+      return false;
     }
   }
 
   function saveDietFoods() {
     try {
       localStorage.setItem(DIET_FOOD_KEY, JSON.stringify(dietPrefs.foods));
+      return true;
     } catch (e) {
       console.warn("No se pudo guardar alimentos de dieta", e);
+      toast("⚠️ No se pudo guardar: almacenamiento lleno.", { error: true });
+      return false;
     }
   }
 
   function loadBodyWeights() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(BODY_WEIGHT_KEY);
-      if (!raw) {
-        bodyWeights = [];
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) {
-        bodyWeights = [];
-        return;
-      }
-      bodyWeights = parsed
-        .filter((e) => e && typeof e.date === "string" && Number.isFinite(Number(e.weight)))
-        .map((e) => ({ date: e.date, weight: roundBw(e.weight) }))
-        .sort((a, b) => a.date.localeCompare(b.date));
+      raw = localStorage.getItem(BODY_WEIGHT_KEY);
     } catch (e) {
       console.warn("No se pudo cargar peso corporal", e);
       bodyWeights = [];
+      return;
     }
+    if (!raw) {
+      bodyWeights = [];
+      return;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      console.warn("Peso corporal roto; se preserva en " + BODY_WEIGHT_KEY + ".roto", e);
+      preserveBrokenRaw(BODY_WEIGHT_KEY, raw);
+      bodyWeights = [];
+      return;
+    }
+    const st = { issues: 0 };
+    const clean = sanitizeBodyWeights(parsed, false, st);
+    if (!clean) {
+      preserveBrokenRaw(BODY_WEIGHT_KEY, raw);
+      bodyWeights = [];
+      return;
+    }
+    if (st.issues > 0) preserveBrokenRaw(BODY_WEIGHT_KEY, raw);
+    bodyWeights = clean;
   }
 
   function saveBodyWeights() {
@@ -1543,7 +2675,7 @@
       localStorage.setItem(BODY_WEIGHT_KEY, JSON.stringify(bodyWeights));
     } catch (e) {
       console.warn("No se pudo guardar peso corporal", e);
-      toast("Error al guardar el peso");
+      toast("⚠️ No se pudo guardar el peso: almacenamiento lleno.", { error: true });
       return false;
     }
     return true;
@@ -1683,9 +2815,11 @@
 
   function seedLastTimes() {
     // Seed última vez from routine seedLast if no history yet for that exercise
+    let seededAny = false;
     for (const r of routines) {
       for (const ex of r.exercises) {
         if (ex.seedLast && !store.lastByExercise[ex.id]) {
+          seededAny = true;
           store.lastByExercise[ex.id] = {
             weight: ex.seedLast.weight,
             reps: ex.seedLast.reps,
@@ -1696,7 +2830,7 @@
         }
       }
     }
-    saveStore();
+    if (seededAny) saveStore();
   }
 
   function getLast(exId) {
@@ -1709,16 +2843,35 @@
 
   // ——— Toast ———
   let toastTimer = null;
-  function toast(msg) {
+  let toastErrorUntil = 0; // un aviso de error no lo tapa un éxito posterior
+  function toast(msg, opts = {}) {
+    const now = Date.now();
+    if (!opts.error && now < toastErrorUntil) return;
+    const duration = opts.durationMs || opts.duration || (opts.error ? 4500 : 2200);
+    if (opts.error) toastErrorUntil = now + duration;
     const el = $("#toast");
     el.textContent = msg;
+    el.style.pointerEvents = opts.actionLabel ? "auto" : "";
+    if (opts.actionLabel && typeof opts.onAction === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = opts.actionLabel;
+      btn.style.cssText = "margin-left:12px;background:none;border:none;color:#7dd3fc;font:inherit;font-weight:800;cursor:pointer;padding:4px 2px";
+      btn.onclick = () => {
+        clearTimeout(toastTimer);
+        el.classList.remove("show");
+        el.classList.add("hidden");
+        opts.onAction();
+      };
+      el.appendChild(btn);
+    }
     el.classList.remove("hidden");
     requestAnimationFrame(() => el.classList.add("show"));
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
       setTimeout(() => el.classList.add("hidden"), 250);
-    }, 2200);
+    }, duration);
   }
 
   // ——— Rest timer (between sets) ———
@@ -1740,12 +2893,16 @@
     return n;
   }
   function loadRestByExercise() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(REST_BY_EXERCISE_KEY);
+      raw = localStorage.getItem(REST_BY_EXERCISE_KEY);
       if (!raw) return {};
       const obj = JSON.parse(raw);
-      return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
+      if (isPlainObject(obj)) return obj;
+      preserveBrokenRaw(REST_BY_EXERCISE_KEY, raw);
+      return {};
     } catch (e) {
+      if (raw) preserveBrokenRaw(REST_BY_EXERCISE_KEY, raw);
       return {};
     }
   }
@@ -1755,6 +2912,10 @@
         const n = parseInt(loadRestByExercise()[exKey], 10);
         if (Number.isFinite(n) && n >= 5 && n <= 600) return n;
       } catch (e) {}
+      const inSession = store && store.activeSession && store.activeSession.exerciseList
+        ? store.activeSession.exerciseList.find((e) => e.id === exKey)
+        : null;
+      if (inSession && inSession.restSecs) return clampRestSecs(inSession.restSecs);
       if (typeof routines !== "undefined") {
         for (const r of routines) {
           const ex = (r.exercises || []).find((e) => e.id === exKey);
@@ -1775,7 +2936,6 @@
     return n;
   }
 
-  let restConfigOpenFor = null; // exercise id when chip panel is open
 
   let restState = {
     active: false,
@@ -1955,17 +3115,17 @@
           navigator.serviceWorker.ready.then((reg) => {
             reg.showNotification(title, {
               body,
-              icon: "icon-192.png",
-              badge: "icon-192.png",
+              icon: "gusfitness-192.png",
+              badge: "gusfitness-192.png",
               vibrate: [300, 100, 300, 100, 450],
               tag: "gus-rest-timer",
               renotify: true,
             });
           }).catch(() => {
-            new Notification(title, { body, icon: "icon-192.png" });
+            new Notification(title, { body, icon: "gusfitness-192.png" });
           });
         } else {
-          new Notification(title, { body, icon: "icon-192.png" });
+          new Notification(title, { body, icon: "gusfitness-192.png" });
         }
       }
     } catch (e) {}
@@ -2190,35 +3350,6 @@
     return n;
   }
 
-  function applyRestPreferredForExercise(exKey, exName, secs, restartIfActive) {
-    const n = saveRestSecsForExercise(exKey, secs);
-    const sameActive =
-      (restState.active || restState.readyFlash) && restState.exerciseKey === exKey;
-    if (sameActive || !(restState.active || restState.readyFlash)) {
-      restState.preferredSecs = n;
-      if (exKey) {
-        restState.exerciseKey = exKey;
-        restState.exerciseName = exName || findExerciseName(exKey) || String(exKey);
-      }
-    }
-    if (restartIfActive && sameActive) {
-      startRestTimer(n, exKey, exName);
-      updateRestDom();
-    }
-    return n;
-  }
-
-  function bumpRestPreferredForExercise(exKey, exName, deltaSecs) {
-    const sameActive =
-      restState.active && !restState.readyFlash && restState.exerciseKey === exKey;
-    if (sameActive) {
-      adjustRestTimer(deltaSecs);
-      return restState.preferredSecs;
-    }
-    const n = clampRestSecs(getRestSecsForExercise(exKey) + deltaSecs);
-    return applyRestPreferredForExercise(exKey, exName, n, false);
-  }
-
   function restPresetsHtml(preferredSecs, idPrefix) {
     const presets = REST_PRESETS.map((s) => {
       const active = s === preferredSecs ? " active" : "";
@@ -2258,28 +3389,6 @@
         <div class="rest-presets" id="rest-presets">${presets}</div>
         <div class="rest-hint">Se guarda para ${hintEx}</div>
       </div>`;
-  }
-
-  function restChipPanelHtml(ex) {
-    const secs = getRestSecsForExercise(ex.id);
-    const open = restConfigOpenFor === ex.id;
-    const panel = open
-      ? `<div class="rest-chip-panel" id="rest-chip-panel">
-           <div class="rest-chip-panel-top">
-             <span class="rest-chip-panel-label">Descanso · ${escapeHtml(shortExName(ex.name))}</span>
-             <span class="rest-chip-panel-secs">${secs}s</span>
-           </div>
-           <div class="rest-controls rest-controls-compact">
-             <button type="button" class="rest-adj" id="btn-chip-rest-minus">−15 s</button>
-             <button type="button" class="rest-adj" id="btn-chip-rest-plus">+15 s</button>
-           </div>
-           <div class="rest-presets">${restPresetsHtml(secs, "chip")}</div>
-           <div class="rest-hint">Se guarda para este ejercicio</div>
-         </div>`
-      : "";
-    return `
-      <button type="button" class="rest-chip${open ? " open" : ""}" id="btn-rest-chip" aria-expanded="${open ? "true" : "false"}" aria-label="Ajustar descanso ${secs} segundos">⏱ ${secs}s</button>
-      ${panel}`;
   }
 
   function promptRestSecs(current) {
@@ -2336,47 +3445,10 @@
     updateRestDom();
   }
 
-  function wireRestChip(root, ex) {
-    const chip = root.querySelector("#btn-rest-chip");
-    if (!chip) return;
-    chip.onclick = () => {
-      restConfigOpenFor = restConfigOpenFor === ex.id ? null : ex.id;
-      render();
-    };
-    const panel = root.querySelector("#rest-chip-panel");
-    if (!panel) return;
-    const minus = panel.querySelector("#btn-chip-rest-minus");
-    if (minus) {
-      minus.onclick = () => {
-        bumpRestPreferredForExercise(ex.id, ex.name, -15);
-        render();
-      };
-    }
-    const plus = panel.querySelector("#btn-chip-rest-plus");
-    if (plus) {
-      plus.onclick = () => {
-        bumpRestPreferredForExercise(ex.id, ex.name, 15);
-        render();
-      };
-    }
-    panel.querySelectorAll('.rest-preset[data-secs][data-rest-preset="chip"]').forEach((btn) => {
-      btn.onclick = () => {
-        applyRestPreferredForExercise(ex.id, ex.name, Number(btn.dataset.secs), true);
-        render();
-      };
-    });
-    const custom = panel.querySelector("#btn-rest-custom-chip");
-    if (custom) {
-      custom.onclick = () => {
-        const n = promptRestSecs(getRestSecsForExercise(ex.id));
-        if (n == null) return;
-        applyRestPreferredForExercise(ex.id, ex.name, n, true);
-        render();
-      };
-    }
-  }
-
   // ——— Session helpers ———
+  // Al retomar, volver al ejercicio donde iba (scroll una sola vez).
+  let scrollToCurrentOnRender = false;
+
   function startSession(routineId) {
     const routine = routines.find((r) => r.id === routineId);
     if (!routine) return;
@@ -2388,16 +3460,16 @@
     }
 
     if (store.activeSession && store.activeSession.routineId === routineId) {
-      if (!store.activeSession.startedAt) {
-        store.activeSession.startedAt = new Date().toISOString();
-        saveStore();
-      }
+      ensureSessionStartedAt(store.activeSession);
+      resumeSessionClock(store.activeSession);
+      saveStore();
       selectedRoutineId = routineId;
       selectedProgramId = programIdForRoutine(routineId);
       selectedExerciseId =
         store.activeSession.currentExId ||
         (routines.find((r) => r.id === routineId) || {}).exercises?.[0]?.id ||
         null;
+      scrollToCurrentOnRender = true;
       view = "session";
       render();
       return;
@@ -2405,27 +3477,19 @@
 
     const exercises = {};
     for (const ex of routine.exercises) {
-      const last = getLast(ex.id);
-      const sug = suggestWeight(last ? { ...last, from: "history" } : null);
-      // Only set 0 gets an initial suggestion; later sets update after each Registrar serie
-      const startWeight = sug ? sug.weight : last && last.weight != null ? last.weight : null;
-      exercises[ex.id] = {
-        sets: Array.from({ length: ex.sets }, (_, i) => ({
-          type: (ex.setTypes && ex.setTypes[i]) || "normal",
-          weight: i === 0 ? startWeight : null,
-          reps: last ? last.reps : null,
-          rir: ex.rir != null ? ex.rir : (last && last.rir != null ? clampRir(last.rir) : null),
-          done: false,
-          autoWeight: true,
-        })),
-        notes: ex.notes || "",
-      };
+      // Precarga fuente única: último peso; peso nuevo solo si el aviso
+      // de las dos semanas dispara (ver initialWeightForExercise).
+      exercises[ex.id] = buildInitialExerciseData(ex);
     }
 
+    const nowIso = new Date().toISOString();
     store.activeSession = {
       routineId,
       routineName: routine.name,
-      startedAt: new Date().toISOString(),
+      startedAt: nowIso,
+      resumedAt: nowIso,
+      durationBaseMs: 0,
+      lastSeenAt: nowIso,
       exercises,
       exerciseList: routine.exercises.map((e) => ({ ...e })),
       currentExId: routine.exercises[0] ? routine.exercises[0].id : null,
@@ -2435,7 +3499,6 @@
     selectedRoutineId = routineId;
     selectedProgramId = programIdForRoutine(routineId);
     selectedExerciseId = store.activeSession.currentExId;
-    selectedSetByExercise = {};
     requestScreenWakeLock();
     view = "session";
     render();
@@ -2449,14 +3512,19 @@
     }
   }
 
-  /** Stats for post-workout summary (PRs vs current lastByExercise before save). */
+  function sessionExerciseObj(sess, exId) {
+    const list = (sess && sess.exerciseList) || [];
+    return list.find((e) => e.id === exId) ||
+      (findExercise(exId) ? findExercise(exId).exercise : null);
+  }
+
+  /** Stats for post-workout summary. PR con la definición única. */
   function computeSessionSummary(sess) {
     const routine = routines.find((r) => r.id === sess.routineId);
     const prog = routine ? sessionProgress(sess, routine) : { done: 0, total: 0 };
     ensureSessionStartedAt(sess);
     const endedAt = new Date();
-    const startedMs = new Date(sess.startedAt).getTime();
-    const durationMs = Number.isFinite(startedMs) ? endedAt.getTime() - startedMs : 0;
+    const durationMs = sessionDurationMs(sess, endedAt);
 
     let volume = 0;
     let exercisesTouched = 0;
@@ -2464,38 +3532,34 @@
     let rirCount = 0;
     const prs = [];
 
+    const allowedIds = sess.exerciseList ? new Set(sess.exerciseList.map((e) => e.id)) : null;
     for (const [exId, data] of Object.entries(sess.exercises || {})) {
+      if (allowedIds && !allowedIds.has(exId)) continue;
       const completed = (data.sets || []).filter(
-        (s) => s.done && s.weight != null && s.reps != null && s.type !== "warmup"
+        (set) => set.done && set.weight != null && set.reps != null && set.type !== "warmup"
       );
       if (completed.length === 0) continue;
       exercisesTouched += 1;
-      let maxWeight = null;
-      for (const s of completed) {
-        const w = Number(s.weight);
-        const r = Number(s.reps);
+      for (const set of completed) {
+        const w = Number(set.weight);
+        const r = Number(set.reps);
         if (Number.isFinite(w) && Number.isFinite(r)) volume += w * r;
-        if (Number.isFinite(w) && (maxWeight == null || w > maxWeight)) maxWeight = w;
-        if (s.rir != null) {
-          const rr = clampRir(s.rir);
+        if (set.rir != null) {
+          const rr = clampRir(set.rir);
           if (rr != null) {
             rirSum += rr;
             rirCount += 1;
           }
         }
       }
-      const prev = store.lastByExercise[exId];
-      if (
-        maxWeight != null &&
-        prev &&
-        prev.weight != null &&
-        Number(maxWeight) > Number(prev.weight)
-      ) {
+      const exObj = sessionExerciseObj(sess, exId);
+      const recalc = recalculateExercisePRs(exId, data.sets, exObj);
+      if (recalc.prs.length > 0) {
         prs.push({
           exerciseId: exId,
-          name: findExerciseName(exId),
-          prev: Number(prev.weight),
-          next: maxWeight,
+          name: exObj ? exObj.name : findExerciseName(exId),
+          prev: recalc.baseline,
+          next: recalc.best,
         });
       }
     }
@@ -2532,43 +3596,96 @@
     render();
   }
 
+  // Deshacer un «Listo» accidental: foto de la sesión y de la «última vez»
+  // anterior, en memoria, ofrecida en el toast unos segundos. Deshacer
+  // quita la entrada del historial, restaura la última vez y reabre la
+  // sesión tal cual estaba. Si ya hay otro entreno en curso no se pisa.
+  let lastFinishedUndo = null;
+  function undoFinishSession() {
+    const undo = lastFinishedUndo;
+    if (!undo) return;
+    if (store.activeSession) {
+      toast("Ya hay un entreno en curso; no se deshace el anterior");
+      return;
+    }
+    store.history = store.history.filter((h) => h.id !== undo.historyId);
+    for (const [exId, prev] of Object.entries(undo.prevLast)) {
+      if (prev == null) delete store.lastByExercise[exId];
+      else store.lastByExercise[exId] = prev;
+    }
+    store.activeSession = undo.session;
+    resumeSessionClock(store.activeSession);
+    lastFinishedUndo = null;
+    if (!saveStore()) {
+      toast("No se pudo deshacer. Libera espacio e intenta de nuevo.");
+      return;
+    }
+    selectedRoutineId = store.activeSession.routineId;
+    selectedProgramId = programIdForRoutine(store.activeSession.routineId);
+    selectedExerciseId = store.activeSession.currentExId || null;
+    scrollToCurrentOnRender = true;
+    view = "session";
+    tab = "entreno";
+    render();
+    toast("Entreno recuperado ✓");
+  }
+
   /** Listo / Cerrar on summary → persist session and leave live mode. */
   function finishSession() {
     const sess = store.activeSession;
     if (!sess) return;
     ensureSessionStartedAt(sess);
+    resumeSessionClock(sess);
+    // Foto previa para marcha atrás completa si el guardado único falla.
+    const prevStore = JSON.parse(
+      JSON.stringify({
+        lastByExercise: store.lastByExercise,
+        history: store.history,
+        activeSession: store.activeSession,
+      })
+    );
 
     const logged = [];
+    const prevLast = {};
+    const allowedIds = sess.exerciseList ? new Set(sess.exerciseList.map((e) => e.id)) : null;
     for (const [exId, data] of Object.entries(sess.exercises)) {
-      const completed = data.sets.filter((s) => s.done && s.weight != null && s.reps != null);
+      if (allowedIds && !allowedIds.has(exId)) continue;
+      const completed = data.sets.filter((set) => set.done && set.weight != null && set.reps != null);
       if (completed.length === 0) continue;
-      const working = completed.filter((s) => s.type !== "warmup");
-      const lastSet = (working.length ? working : completed).reduce((best, s) =>
-        Number(s.weight) > Number(best.weight) ? s : best
-      );
-      store.lastByExercise[exId] = {
-        weight: lastSet.weight,
-        reps: lastSet.reps,
-        rir: lastSet.rir != null ? clampRir(lastSet.rir) : null,
-        date: new Date().toISOString(),
-        seeded: false,
-      };
+      const exObj = sessionExerciseObj(sess, exId);
+      recalculateExercisePRs(exId, data.sets, exObj);
+      // «Última vez» = mejor serie de trabajo. Solo calentamiento (o solo
+      // descendente) no sobrescribe la marca anterior.
+      const best = bestWorkingSet(completed);
+      if (best) {
+        prevLast[exId] = store.lastByExercise[exId]
+          ? JSON.parse(JSON.stringify(store.lastByExercise[exId]))
+          : null;
+        store.lastByExercise[exId] = {
+          weight: best.weight,
+          reps: best.reps,
+          rir: best.rir != null ? clampRir(best.rir) : null,
+          date: new Date().toISOString(),
+          seeded: false,
+        };
+      }
       logged.push({
         exerciseId: exId,
-        name: findExerciseName(exId),
-        muscle: findExerciseMuscle(exId),
+        name: exObj ? exObj.name : findExerciseName(exId),
+        muscle: exObj && exObj.muscle ? exObj.muscle : findExerciseMuscle(exId),
         notes: data.notes || "",
-        sets: completed.map((s) => ({
-          type: s.type || "normal",
-          weight: s.weight,
-          reps: s.reps,
-          rir: s.rir != null ? clampRir(s.rir) : null,
-          isPR: !!s.isPR,
+        sets: completed.map((set) => ({
+          type: set.type || "normal",
+          weight: set.weight,
+          reps: set.reps,
+          rir: set.rir != null ? clampRir(set.rir) : null,
+          isPR: !!set.isPR,
         })),
       });
     }
 
     if (logged.length === 0) {
+      store.lastByExercise = prevStore.lastByExercise;
       toast("Completa al menos una serie");
       view = "session";
       render();
@@ -2576,48 +3693,85 @@
     }
 
     stopLiveDurationTimer();
-    store.history.unshift({
-      id: "h-" + Date.now(),
-      routineId: sess.routineId,
-      routineName: sess.routineName,
-      finishedAt: new Date().toISOString(),
-      startedAt: sess.startedAt,
-      exercises: logged,
+    const finishedAt = new Date();
+    const durationMs = sessionDurationMs(sess, finishedAt);
+    // Rutina solo de cardio (Fase 2 miércoles/domingo): se registra como
+    // cardio de verdad, no como ejercicio de fuerza con peso inventado.
+    // Los minutos son las «reps» de la serie. En una rutina mixta el
+    // cardio/tiempo queda como ejercicio con peso 0.
+    const cardioOnly = logged.every((entry) => {
+      const exObj = sessionExerciseObj(sess, entry.exerciseId);
+      return exObj && isCardioExercise(exObj);
     });
-    // Cap history to 500 entries to prevent localStorage quota overflow
-    if (store.history.length > 500) {
-      store.history = store.history.slice(0, 500);
+    let historyEntry;
+    if (cardioOnly) {
+      const minutes = logged.reduce(
+        (sum, entry) => sum + entry.sets.reduce((a, set) => a + (Number(set.reps) || 0), 0), 0);
+      const first = logged[0];
+      const exObj = sessionExerciseObj(sess, first.exerciseId);
+      const userNotes = first.notes && exObj && first.notes !== (exObj.notes || "") ? first.notes : "";
+      historyEntry = {
+        id: "h-" + Date.now(),
+        isCardio: true,
+        routineId: sess.routineId,
+        routineName: sess.routineName,
+        cardioType: first.name,
+        durationMinutes: minutes,
+        calories: null,
+        distance: null,
+        hrAvg: null,
+        rpe: null,
+        notes: userNotes,
+        finishedAt: finishedAt.toISOString(),
+        startedAt: sess.startedAt,
+        durationMs,
+        exercises: logged,
+      };
+    } else {
+      historyEntry = {
+        id: "h-" + Date.now(),
+        routineId: sess.routineId,
+        routineName: sess.routineName,
+        finishedAt: finishedAt.toISOString(),
+        startedAt: sess.startedAt,
+        durationMs,
+        exercises: logged,
+      };
     }
+    const prevHistory = store.history;
+    store.history = [historyEntry, ...prevHistory].slice(0, 500);
+    const sessionSnapshot = JSON.parse(JSON.stringify(sess));
+    store.activeSession = null;
 
-    // Try to save before clearing the active session
-    const saved = saveStore();
-    if (!saved) {
-      // Rollback: remove the entry we just added so we can retry later
-      store.history.shift();
-      toast("No se pudo guardar el entreno. Libera espacio e intenta de nuevo.");
+    // Un solo guardado atómico: historial + última vez + sesión cerrada.
+    // Si falla, en disco no cambia nada y en memoria se restaura todo,
+    // así al reabrir no resucita ni se puede terminar duplicado.
+    store.activeSession = null;
+    if (!saveStore()) {
+      store.lastByExercise = prevStore.lastByExercise;
+      store.history = prevStore.history;
+      store.activeSession = prevStore.activeSession;
+      toast(
+        "⚠️ No se pudo guardar el entreno: almacenamiento lleno. Libera espacio e inténtalo de nuevo; tu entreno sigue en curso.",
+        { error: true }
+      );
       view = "session";
       render();
       return;
     }
-    // Only clear session after successful save
-    store.activeSession = null;
+    lastFinishedUndo = { historyId: historyEntry.id, session: sessionSnapshot, prevLast };
     releaseScreenWakeLock();
     clearRestTimer();
-    saveStore();
-    toast("Entreno guardado ✓");
     selectedRoutineId = null;
     selectedExerciseId = null;
     view = "entreno";
     tab = "entreno";
     render();
-  }
-
-  function findExerciseName(exId) {
-    for (const r of routines) {
-      const ex = r.exercises.find((e) => e.id === exId);
-      if (ex) return ex.name;
-    }
-    return exId;
+    toast("Entreno guardado ✓", {
+      actionLabel: "Deshacer",
+      durationMs: 10000,
+      onAction: undoFinishSession,
+    });
   }
 
   function findExercise(exId) {
@@ -2626,6 +3780,14 @@
       if (ex) return { exercise: ex, routine: r };
     }
     return null;
+  }
+
+  function findExerciseName(exId) {
+    for (const r of routines) {
+      const ex = r.exercises.find((e) => e.id === exId);
+      if (ex) return ex.name;
+    }
+    return exId;
   }
 
   function sessionProgress(sess, routine) {
@@ -2646,63 +3808,42 @@
     return { done: data.sets.filter((s) => s.done).length, total: data.sets.length };
   }
 
-
   function ensureSetShape(set) {
     if (set.rir === undefined) set.rir = null;
     if (set.autoWeight === undefined) set.autoWeight = set.weight == null;
+    // Sesiones antiguas sin marca: las reps ya escritas se tratan como
+    // manuales (no se pisan); las vacías se pueden precargar.
+    if (set.autoReps === undefined) set.autoReps = set.reps == null;
+    if (set.isPR === undefined) set.isPR = false;
     if (!set.type) set.type = "normal";
     return set;
-  }
-
-  function getUltimaVez(exId, sess, beforeSetIdx) {
-    // Prefer previous session (incl. seeded), else previous set in this session
-    const stored = getLast(exId);
-    if (stored && (stored.weight != null || stored.reps != null)) return stored;
-    if (sess && sess.exercises[exId]) {
-      const sets = sess.exercises[exId].sets;
-      const limit = beforeSetIdx == null ? sets.length : beforeSetIdx;
-      for (let i = limit - 1; i >= 0; i--) {
-        const s = sets[i];
-        if (s.done && (s.weight != null || s.reps != null)) {
-          return { weight: s.weight, reps: s.reps, rir: s.rir, date: null };
-        }
-      }
-    }
-    return stored || null;
   }
 
   function roundWeight(n) {
     return Math.round(Number(n) * 100) / 100;
   }
 
-  /** Plate-friendly default increment: +2,5 kg if weight ≥ 20, else +1,25 kg */
   function defaultWeightIncrement(weight) {
-    const w = Number(weight);
-    if (!Number.isFinite(w)) return 1.25;
-    return w >= 20 ? 2.5 : 1.25;
+    return progressionStep(null, weight);
   }
 
   function fmtIncrement(n) {
     return Number(n).toLocaleString("es-ES", { maximumFractionDigits: 2 });
   }
 
-  /**
-   * Last done working set for RIR suggestions:
-   * current session (before setIdx) first, else lastByExercise / history.
-   * If the latest done set has no RIR yet, still return it (hint = Sin RIR anterior);
-   * caller may fall back to history when needed for RIR-based progression.
-   */
+  // Última serie de trabajo hecha (sin calentamiento ni descendente):
+  // sesión en curso primero, si no la «última vez» guardada.
   function getLastDoneWorkingSet(exId, sess, beforeSetIdx) {
     if (sess && sess.exercises[exId]) {
       const sets = sess.exercises[exId].sets;
       const limit = beforeSetIdx == null ? sets.length : beforeSetIdx;
       for (let i = limit - 1; i >= 0; i--) {
-        const s = sets[i];
-        if (s.done && s.weight != null) {
+        const set = sets[i];
+        if (set.done && isWorkingSet(set) && set.weight != null) {
           return {
-            weight: s.weight,
-            reps: s.reps,
-            rir: s.rir != null ? clampRir(s.rir) : null,
+            weight: set.weight,
+            reps: set.reps,
+            rir: set.rir != null ? clampRir(set.rir) : null,
             from: "session",
           };
         }
@@ -2721,108 +3862,23 @@
   }
 
   /**
-   * Weight suggestion from last working set.
-   * - Same exercise / same session (last.from === "session"):
-   *   RIR 0–1 → keep weight ("Mantén"); RIR 2–5 → +increment ("sube peso").
-   * - New session / first set (history / missing from):
-   *   RIR 0–5 → +increment for next-session progression; null RIR → same weight.
-   * Returns { weight, hint, mode, increment, sourceRir } or null.
+   * Peso sugerido a partir de la última serie: siempre el mismo peso.
+   * El RIR ya no sube la precarga (antes subía cada semana con RIR 0-1,
+   * contra la regla de Gus); subir de peso solo lo decide el aviso de
+   * las dos semanas al empezar la sesión. Si una serie queda muy ligera,
+   * el peso se sube a mano en el campo.
    */
   function suggestWeight(last) {
     if (!last || last.weight == null || !Number.isFinite(Number(last.weight))) return null;
     const base = Number(last.weight);
     const rir = last.rir != null ? clampRir(last.rir) : null;
-    const inc = defaultWeightIncrement(base);
-    const fromSession = last.from === "session";
-
-    if (rir == null) {
-      return {
-        weight: roundWeight(base),
-        hint: "Sin RIR anterior",
-        mode: "igual",
-        increment: 0,
-        sourceRir: null,
-      };
-    }
-
-    // Within this exercise today: hit target (0/1) → do NOT bump between sets
-    if (fromSession && (rir === 0 || rir === 1)) {
-      return {
-        weight: roundWeight(base),
-        hint: `Mantén (RIR ${rir})`,
-        mode: "hold",
-        increment: 0,
-        sourceRir: rir,
-      };
-    }
-
-    // Session RIR 2–5 (too light) OR history/next-session progression (RIR 0–5)
-    if (rir === 0) {
-      return {
-        weight: roundWeight(base + inc),
-        hint: `Siguiente: +${fmtIncrement(inc)} kg (llegaste a RIR 0)`,
-        mode: "up",
-        increment: inc,
-        sourceRir: rir,
-      };
-    }
-    if (rir === 1) {
-      return {
-        weight: roundWeight(base + inc),
-        hint: `Siguiente: +${fmtIncrement(inc)} kg (RIR 1; objetivo RIR 0)`,
-        mode: "up",
-        increment: inc,
-        sourceRir: rir,
-      };
-    }
-    // RIR 2–5: weight too light → one increment
     return {
-      weight: roundWeight(base + inc),
-      hint: `Siguiente: +${fmtIncrement(inc)} kg (RIR ${rir}; sube peso)`,
-      mode: "up",
-      increment: inc,
+      weight: roundWeight(base),
+      hint: rir == null ? "Sin RIR anterior" : `Mantén (RIR ${rir})`,
+      mode: "igual",
+      increment: 0,
       sourceRir: rir,
     };
-  }
-
-  function firstIncompleteSetIdx(data) {
-    if (!data) return 0;
-    const idx = data.sets.findIndex((s) => !s.done);
-    return idx === -1 ? Math.max(0, data.sets.length - 1) : idx;
-  }
-
-  function viewSetIdxFor(exId, data) {
-    const max = Math.max(0, (data && data.sets ? data.sets.length : 1) - 1);
-    const remembered = selectedSetByExercise[exId];
-    if (Number.isInteger(remembered) && remembered >= 0 && remembered <= max) return remembered;
-    return firstIncompleteSetIdx(data);
-  }
-
-  function focusSet(exId, setIdx) {
-    selectedSetByExercise[exId] = setIdx;
-  }
-
-  function findNextCursor(sess, routine, fromExId, fromSetIdx) {
-    const exs = routine.exercises;
-    let startEx = Math.max(0, exs.findIndex((e) => e.id === fromExId));
-    for (let ei = startEx; ei < exs.length; ei++) {
-      const ex = exs[ei];
-      const data = sess.exercises[ex.id];
-      if (!data) continue;
-      const startSi = ei === startEx ? fromSetIdx + 1 : 0;
-      for (let si = startSi; si < data.sets.length; si++) {
-        if (!data.sets[si].done) return { exId: ex.id, setIdx: si };
-      }
-    }
-    // wrap: first incomplete anywhere
-    for (const ex of exs) {
-      const data = sess.exercises[ex.id];
-      if (!data) continue;
-      for (let si = 0; si < data.sets.length; si++) {
-        if (!data.sets[si].done) return { exId: ex.id, setIdx: si };
-      }
-    }
-    return null;
   }
 
   function setLiveMode(on) {
@@ -2874,6 +3930,27 @@
   function render() {
     updateTabs();
     const main = $("#main");
+    // Alimentos carga diferido (no bloquea el arranque): mientras llega,
+    // Dieta/calculadora muestran carga en vez de un error falso.
+    if ((view === "dieta" || view === "alimentos") && !alimentos && !alimentosLoadFailed) {
+      loadAlimentos(); // puede hidratar al instante desde la copia local
+    }
+    if ((view === "dieta" || view === "alimentos") && !alimentos && !alimentosLoadFailed) {
+      setTopbar(
+        view === "dieta" ? "Dieta" : "Calculadora de alimentos",
+        view === "dieta" ? "" : "Biblioteca y equivalencias",
+        view === "alimentos"
+          ? {
+              back: () => {
+                view = "comer";
+                render();
+              },
+            }
+          : {}
+      );
+      main.innerHTML = `<div class="empty-state"><p>Cargando alimentos…</p></div>`;
+      return;
+    }
     const isLive =
       view === "session" || view === "exercise" || view === "summary";
     setLiveMode(isLive && !!store.activeSession);
@@ -2983,6 +4060,19 @@
       })
       .join("");
 
+    // Peso corporal de hoy + copia de seguridad, discretos al final de Hoy
+    // (sin resucitar Revisión ni tocar la navegación).
+    const bwToday = getBwEntry(localDateKey());
+    const bwLast = getLastBwEntry();
+    const bwInputValue = bwToday
+      ? fmtBwWeight(bwToday.weight)
+      : bwLast
+        ? fmtBwWeight(bwLast.weight)
+        : "";
+    const bwLastText = bwLast
+      ? `Último registro: ${fmtBwWeight(bwLast.weight)} kg · ${escapeHtml(fmtBwListDate(bwLast.date))}`
+      : "Aún sin registros de peso corporal.";
+
     main.innerHTML = `
       ${activeHtml}
       ${cardioPromptHtml}
@@ -3038,15 +4128,47 @@
           <span class="chevron">›</span>
         </div>
       </div>
+
+      <p class="section-label" style="margin-top:16px">Tus datos</p>
+      <section class="card backup-card" style="margin-top:0" aria-label="Peso corporal y copia de seguridad">
+        <h3 style="font-size:1rem;font-weight:700;margin-bottom:4px">Peso corporal y copia de seguridad</h3>
+        <p class="text-muted" style="font-size:0.8rem;margin-bottom:12px">${bwLastText}</p>
+        <div class="dieta-cantidad" style="margin:0 0 14px">
+          <input type="text" inputmode="decimal" autocomplete="off" id="hoy-bw-input"
+            value="${escapeHtml(bwInputValue)}" placeholder="80,0"
+            aria-label="Peso corporal de hoy en kilogramos" />
+          <span>kg hoy</span>
+          <button type="button" class="btn btn-primary btn-sm" id="hoy-bw-save">Guardar peso</button>
+        </div>
+        <div class="backup-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-export-backup">
+            📥 Descargar copia
+          </button>
+          <label class="btn btn-ghost btn-sm" style="display:inline-flex;align-items:center;cursor:pointer">
+            📤 Restaurar copia
+            <input type="file" id="input-import-backup" accept=".json" style="display:none" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-export-csv">
+            📊 Exportar historial a CSV
+          </button>
+        </div>
+        <p class="text-muted" style="font-size:0.78rem;margin-top:10px">
+          La copia incluye entrenos, las dietas de Gustavo y de Karla y el peso
+          corporal. Restaurar pide confirmación antes de sustituir tus datos.
+        </p>
+      </section>
     `;
 
     const resume = $("#cta-resume");
     if (resume) {
       resume.onclick = () => {
+        resumeSessionClock(active);
+        saveStore();
         tab = "entreno";
         selectedRoutineId = active.routineId;
         selectedProgramId = programIdForRoutine(active.routineId);
         selectedExerciseId = active.currentExId || null;
+        scrollToCurrentOnRender = true;
         view = "session";
         render();
       };
@@ -3055,10 +4177,15 @@
     if (discard) {
       discard.onclick = () => {
         if (confirm("¿Descartar el entreno en curso?")) {
+          const prevSession = store.activeSession;
           store.activeSession = null;
+          if (!saveStore()) {
+            store.activeSession = prevSession;
+            render();
+            return;
+          }
           releaseScreenWakeLock();
           clearRestTimer();
-          saveStore();
           toast("Entreno descartado");
           render();
         }
@@ -3087,6 +4214,29 @@
       view = "dieta";
       render();
     };
+    bindBackupButtons(main);
+    const bwInput = $("#hoy-bw-input", main);
+    const bwSave = $("#hoy-bw-save", main);
+    if (bwInput && bwSave) {
+      const guardarPeso = () => {
+        const parsed = parseWeight(bwInput.value);
+        if (parsed == null || parsed <= 0 || parsed > 400) {
+          toast("Introduce un peso válido");
+          return;
+        }
+        if (upsertBodyWeight(localDateKey(), parsed)) {
+          toast("Peso guardado");
+          render();
+        }
+      };
+      bwSave.onclick = guardarPeso;
+      bwInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          guardarPeso();
+        }
+      });
+    }
   }
 
   function saludo() {
@@ -3184,7 +4334,7 @@
       progressHtml = `<span class="badge">${prog.done}/${prog.total} series</span>`;
     }
     return `
-      <div class="card card-clickable routine-card" data-id="${r.id}">
+      <div class="card card-clickable routine-card" data-id="${escapeHtml(r.id)}">
         <div class="card-row">
           <div class="card-icon">${routineEmoji(r.id)}</div>
           <div class="card-body">
@@ -3222,7 +4372,7 @@
         const list = programRoutines(pr);
         const hasActive = active && pr.routineIds.includes(active.routineId);
         return `
-          <button type="button" class="card card-clickable program-card" data-program="${pr.id}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
+          <button type="button" class="card card-clickable program-card" data-program="${escapeHtml(pr.id)}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
             <div class="card-row">
               <div class="card-icon"${pr.photo ? ' style="overflow:hidden;padding:0"' : ""}>${pr.photo ? `<img src="${pr.photo}" alt="" width="44" height="44" style="width:100%;height:100%;object-fit:cover;display:block">` : pr.emoji}</div>
               <div class="card-body">
@@ -3305,26 +4455,6 @@
     return map[id] || "📋";
   }
 
-
-  function advanceToNextIncomplete(sess, routine, exId, setIdx) {
-    const next = findNextCursor(sess, routine, exId, setIdx);
-    if (next && !(next.exId === exId && next.setIdx === setIdx)) {
-      return next;
-    }
-    // Skip current incomplete set: jump to next exercise with work left
-    const exs = routine.exercises;
-    const ei = exs.findIndex((e) => e.id === exId);
-    for (let pass = 0; pass < exs.length; pass++) {
-      const i = (ei + 1 + pass) % exs.length;
-      if (i === ei) continue;
-      const d = sess.exercises[exs[i].id];
-      if (!d) continue;
-      const si = d.sets.findIndex((s) => !s.done);
-      if (si >= 0) return { exId: exs[i].id, setIdx: si };
-    }
-    return null;
-  }
-
   // ——— Live session (Hevy-style) helpers ———
   let liveDurationInterval = null;
   function startLiveDurationTimer() {
@@ -3342,7 +4472,8 @@
     const el = document.getElementById("hevy-live-duration");
     const sess = store.activeSession;
     if (!el || !sess || !sess.startedAt) return;
-    const elapsedMs = Date.now() - new Date(sess.startedAt).getTime();
+    resumeSessionClock(sess);
+    const elapsedMs = sessionDurationMs(sess);
     const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
     const h = Math.floor(totalSec / 3600);
     const m = Math.floor((totalSec % 3600) / 60);
@@ -3419,8 +4550,8 @@
       return `<span class="hevy-prev-empty">—</span>`;
     }
     const w = prev.weight != null ? `${fmtWeight(prev.weight)}kg` : "—";
-    const r = prev.reps != null ? ` × ${prev.reps}` : "";
-    const rir = prev.rir != null ? `<span class="hevy-prev-sub">@ ${prev.rir} rir</span>` : "";
+    const r = prev.reps != null ? ` × ${escapeHtml(prev.reps)}` : "";
+    const rir = prev.rir != null ? `<span class="hevy-prev-sub">@ ${escapeHtml(prev.rir)} rir</span>` : "";
     return `<div class="hevy-prev-main">${w}${r}</div>${rir}`;
   }
 
@@ -3433,15 +4564,43 @@
     return `${rem}s`;
   }
 
+  // Pinta/quita las etiquetas 🏆 según el estado ya recalculado.
+  function refreshPRTagsDom(exId) {
+    const sess = store.activeSession;
+    if (!sess || !sess.exercises[exId] || typeof document === "undefined") return;
+    sess.exercises[exId].sets.forEach((set, idx) => {
+      const row = document.getElementById(`hevy-row-${exId}-${idx}`);
+      if (!row) return;
+      const tag = row.querySelector(".hevy-pr-tag");
+      if (set.isPR && !tag) {
+        const serieCol = row.querySelector(".col-serie");
+        if (serieCol) {
+          const prTag = document.createElement("span");
+          prTag.className = "hevy-pr-tag";
+          prTag.textContent = "🏆 PR";
+          serieCol.appendChild(prTag);
+        }
+      } else if (!set.isPR && tag) {
+        tag.remove();
+      }
+    });
+  }
+
   function commitHevyInput(exId, setIdx, field, rawValue, opts = {}) {
     const sess = store.activeSession;
     if (!sess || !sess.exercises[exId] || !sess.exercises[exId].sets[setIdx]) return false;
     const set = sess.exercises[exId].sets[setIdx];
-    // Vaciar el campo también se guarda (queda sin valor), no resucita el anterior.
+    ensureSetShape(set);
+    // Vaciar el campo también se guarda (queda sin valor), no resucita el
+    // anterior, y cuenta como manual: la precarga no lo vuelve a rellenar.
     if (String(rawValue ?? "").trim() === "") {
+      if (set[field] == null) return true; // sin cambio: no marca manual
       set[field] = null;
       if (field === "weight") set.autoWeight = false;
+      if (field === "reps") set.autoReps = false;
+      recalculateExercisePRs(exId, sess.exercises[exId].sets, sessionExerciseObj(sess, exId));
       saveStore();
+      refreshPRTagsDom(exId);
       refreshLiveStatsDom();
       return true;
     }
@@ -3450,9 +4609,16 @@
       if (!opts.silent) toast(liveValueError(field));
       return false;
     }
+    // Mismo valor que ya había (p. ej. volcar la pantalla al navegar): no
+    // convierte lo precargado en manual.
+    if (set[field] === parsed.value) return true;
     set[field] = parsed.value;
     if (field === "weight") set.autoWeight = false;
+    if (field === "reps") set.autoReps = false;
+    // Editar peso/reps de una serie hecha recalcula su 🏆 (bajarla lo limpia).
+    recalculateExercisePRs(exId, sess.exercises[exId].sets, sessionExerciseObj(sess, exId));
     saveStore();
+    refreshPRTagsDom(exId);
     refreshLiveStatsDom();
     return true;
   }
@@ -3462,20 +4628,28 @@
     if (!chip) return;
     const sess = store.activeSession;
     if (!sess || !sess.exercises[exId]) return;
-    const s = sess.exercises[exId].sets;
-    const allDone = s.length > 0 && s.every((st) => st.done);
+    const sets = sess.exercises[exId].sets;
+    const allDone = sets.length > 0 && sets.every((st) => st.done);
     chip.classList.toggle("done", allDone);
   }
 
   function toggleSetDone(exId, sIdx, main) {
     const sess = store.activeSession;
     if (!sess || !sess.exercises[exId] || !sess.exercises[exId].sets[sIdx]) return;
-    const set = sess.exercises[exId].sets[sIdx];
+    const setsList = sess.exercises[exId].sets;
+    const set = setsList[sIdx];
+    ensureSetShape(set);
     const routine = routines.find((r) => r.id === sess.routineId);
+    const exList = sess.exerciseList || (routine ? routine.exercises : []);
+    const exIdx = exList.findIndex((e) => e.id === exId);
+    const exObj = exIdx >= 0 ? exList[exIdx] : sessionExerciseObj(sess, exId);
     const rowEl = document.getElementById(`hevy-row-${exId}-${sIdx}`);
+    sess.currentExId = exId;
 
     if (set.done) {
       set.done = false;
+      // Desmarcar limpia la etiqueta 🏆 (y puede devolverla a otra serie).
+      recalculateExercisePRs(exId, setsList, exObj);
       saveStore();
       if (rowEl) {
         rowEl.classList.remove("is-done");
@@ -3484,50 +4658,67 @@
         const c = rowEl.querySelector(".hevy-check-btn");
         if (c) c.classList.remove("checked");
       }
+      refreshPRTagsDom(exId);
       refreshLiveStatsDom();
       updateChipDoneState(exId);
       return;
     }
 
-    // Auto-fill if empty
-    if (set.weight == null || set.weight === "") {
-      const prev = getPreviousSetData(exId, sIdx);
-      const lastDone = getLastDoneWorkingSet(exId, sess, sIdx);
-      const sug = suggestWeight(lastDone);
-      if (sug && sug.weight != null) set.weight = sug.weight;
-      else if (prev && prev.weight != null) set.weight = prev.weight;
+    const optionalWeight = isOptionalWeightExercise(exObj);
+    // Rellenar solo lo vacío y no tocado a mano (vaciar a mano se respeta).
+    if ((set.weight == null || set.weight === "") && set.autoWeight !== false) {
+      if (optionalWeight && sIdx === 0 && !getLastDoneWorkingSet(exId, sess, sIdx)) {
+        set.weight = 0;
+      } else {
+        const prev = getPreviousSetData(exId, sIdx);
+        const sug = suggestWeight(getLastDoneWorkingSet(exId, sess, sIdx));
+        if (sug && sug.weight != null) set.weight = sug.weight;
+        else if (prev && prev.weight != null) set.weight = prev.weight;
+        else if (optionalWeight) set.weight = 0;
+      }
+      set.autoWeight = true;
       const kgIn = rowEl ? rowEl.querySelector(".input-kg") : null;
       if (kgIn && set.weight != null) kgIn.value = editableValue("weight", set.weight);
     }
-
-    if (set.reps == null || set.reps === "") {
+    if ((set.reps == null || set.reps === "") && set.autoReps !== false) {
       const prev = getPreviousSetData(exId, sIdx);
       if (prev && prev.reps != null) set.reps = prev.reps;
-      else if (routine) {
-        const exObj = routine.exercises.find((e) => e.id === exId);
-        if (exObj && exObj.repsMin != null) set.reps = exObj.repsMin;
-      }
+      else if (exObj && exObj.repsMin != null) set.reps = exObj.repsMin;
+      set.autoReps = true;
       const repsIn = rowEl ? rowEl.querySelector(".input-reps") : null;
       if (repsIn && set.reps != null) repsIn.value = editableValue("reps", set.reps);
     }
 
     if (set.weight == null || set.reps == null) {
-      toast("Introduce peso y reps");
+      toast(optionalWeight ? "Introduce las reps" : "Introduce peso y reps");
+      saveStore();
+      return;
+    }
+
+    // Cordura: bloquea imposibles y confirma desviaciones grandes.
+    const refSet = getLastDoneWorkingSet(exId, sess, sIdx) || getPreviousSetData(exId, sIdx);
+    const isBackOffSet = !!(exObj && exObj.hasBackOff && sIdx > 0);
+    const sanity = sanityCheckSet({
+      weight: set.weight,
+      reps: set.reps,
+      refWeight: refSet ? refSet.weight : null,
+      type: isBackOffSet ? "drop" : set.type,
+      optionalWeight,
+      repsMax: exObj ? exObj.repsMax : null,
+    });
+    if (sanity.error) {
+      toast(sanity.error);
+      saveStore();
+      return;
+    }
+    if (sanity.confirm && !confirm(sanity.confirm)) {
+      saveStore();
       return;
     }
 
     set.done = true;
-    saveStore();
-
-    // Detección de Récord Personal (PR)
-    const prCheck = checkSetPR(exId, set.weight, set.reps);
-    if (prCheck && prCheck.isPR && set.type !== "warmup") {
-      set.isPR = true;
-      try {
-        if ("vibrate" in navigator) navigator.vibrate([100, 50, 100]);
-      } catch (e) {}
-      toast(`🏆 ¡Nuevo récord personal en ${findExerciseName(exId)}! (${prCheck.label})`);
-    }
+    const recalc = recalculateExercisePRs(exId, setsList, exObj);
+    const isNewPR = recalc.prs.includes(sIdx);
 
     if (rowEl) {
       rowEl.classList.add("is-done");
@@ -3535,56 +4726,68 @@
       if (b) b.classList.add("done");
       const c = rowEl.querySelector(".hevy-check-btn");
       if (c) c.classList.add("checked");
-      if (set.isPR && !rowEl.querySelector(".hevy-pr-tag")) {
-        const serieCol = rowEl.querySelector(".col-serie");
-        if (serieCol) {
-          const prTag = document.createElement("span");
-          prTag.className = "hevy-pr-tag";
-          prTag.textContent = "🏆 PR";
-          serieCol.appendChild(prTag);
-        }
-      }
     }
+    refreshPRTagsDom(exId);
 
-    // Prefill next set if empty (with Top Set -> Back Off -10% auto-reduction)
-    const setsList = sess.exercises[exId].sets;
-    const routineEx = routine?.exercises?.find((e) => e.id === exId);
+    // Precargar la siguiente serie sin pisar lo tecleado a mano en ella:
+    // peso y reps se precargan por separado según su marca auto/manual.
     if (sIdx + 1 < setsList.length) {
       const nxt = setsList[sIdx + 1];
-      if (nxt && !nxt.done && (nxt.weight == null || nxt.autoWeight)) {
-        if (sIdx === 0 && routineEx && routineEx.hasBackOff && set.weight != null && Number(set.weight) > 0) {
-          // Back-off set: reduce ~10%, rounded to nearest 1.25 or 2.5 kg plate
-          const isIso = routineEx.name && /lateral|curl|extension.*polea|p[aá]jaro/i.test(routineEx.name);
-          const step = isIso ? 1.25 : 2.5;
-          const rawReduced = Number(set.weight) * 0.9;
-          nxt.weight = Math.max(step, Math.round(rawReduced / step) * step);
-          nxt.reps = routineEx.backOffRepsMin != null ? routineEx.backOffRepsMin : set.reps;
-        } else {
-          nxt.weight = set.weight;
-          nxt.reps = set.reps;
-        }
-        nxt.autoWeight = true;
-        const nextRow = document.getElementById(`hevy-row-${exId}-${sIdx + 1}`);
-        if (nextRow) {
-          const nKg = nextRow.querySelector(".input-kg");
-          const nReps = nextRow.querySelector(".input-reps");
+      ensureSetShape(nxt);
+      if (nxt && !nxt.done) {
+        const step = progressionStep(exObj, set.weight);
+        if (nxt.weight == null || nxt.autoWeight) {
+          if (nxt.type === "drop" && Number(set.weight) > 0) {
+            // Descendente: 25 % menos (dentro del 20-30 % de la nota),
+            // redondeado al paso del ejercicio.
+            nxt.weight = Math.max(step, Math.round((Number(set.weight) * 0.75) / step) * step);
+            nxt.weight = roundWeight(nxt.weight);
+          } else if (sIdx === 0 && exObj && exObj.hasBackOff && Number(set.weight) > 0) {
+            // Back-off: -10 % como dicen las notas de la rutina.
+            nxt.weight = Math.max(step, Math.round((Number(set.weight) * 0.9) / step) * step);
+            nxt.weight = roundWeight(nxt.weight);
+          } else {
+            nxt.weight = set.weight;
+          }
+          nxt.autoWeight = true;
+          const nextRow = document.getElementById(`hevy-row-${exId}-${sIdx + 1}`);
+          const nKg = nextRow ? nextRow.querySelector(".input-kg") : null;
           if (nKg) nKg.value = editableValue("weight", nxt.weight);
+        }
+        if (nxt.reps == null || nxt.autoReps) {
+          nxt.reps = sIdx === 0 && exObj && exObj.hasBackOff && exObj.backOffRepsMin != null
+            ? exObj.backOffRepsMin
+            : set.reps;
+          nxt.autoReps = true;
+          const nextRow = document.getElementById(`hevy-row-${exId}-${sIdx + 1}`);
+          const nReps = nextRow ? nextRow.querySelector(".input-reps") : null;
           if (nReps) nReps.value = editableValue("reps", nxt.reps);
         }
       }
     }
 
-    // Guardar también el PR y el peso/reps precargados en la siguiente serie.
-    saveStore();
+    const serieGuardada = saveStore();
     refreshLiveStatsDom();
     updateChipDoneState(exId);
-    toast("Serie completada ✓");
+    // Un solo aviso: el de récord no queda tapado por «Serie completada»,
+    // y ninguno de éxito si el guardado falló.
+    if (serieGuardada && isNewPR) {
+      try {
+        if ("vibrate" in navigator) navigator.vibrate([100, 50, 100]);
+      } catch (e) {}
+      toast(`🏆 ¡Nuevo récord personal en ${exObj ? exObj.name : findExerciseName(exId)}! (1RM: ${calc1RM(set.weight, set.reps)} kg)`);
+    } else if (serieGuardada) {
+      toast("Serie completada ✓");
+    }
 
-    // Auto-start rest timer
-    unlockAudio();
-    const restSecs = getRestSecsForExercise(exId);
-    startRestTimer(restSecs, exId, findExerciseName(exId));
-    wireRestBanner(main);
+    // Descanso: no tras la última serie, no en mitad de superserie y no
+    // antes de la descendente.
+    if (shouldStartRest(exList, exIdx, setsList, sIdx)) {
+      unlockAudio();
+      const restSecs = getRestSecsForExercise(exId);
+      startRestTimer(restSecs, exId, exObj ? exObj.name : findExerciseName(exId));
+      wireRestBanner(main);
+    }
   }
 
   function addSetToExercise(exId, main) {
@@ -3599,7 +4802,10 @@
       rir: last ? last.rir : null,
       done: false,
       autoWeight: true,
+      autoReps: true,
+      isPR: false,
     });
+    sess.currentExId = exId;
     saveStore();
     renderSession(main);
   }
@@ -3625,21 +4831,13 @@
     // Ensure session exercises structure
     for (const ex of routineExercises) {
       if (!sess.exercises[ex.id]) {
-        sess.exercises[ex.id] = {
-          sets: Array.from({ length: ex.sets || 3 }, () => ({
-            type: "normal",
-            weight: null,
-            reps: null,
-            rir: null,
-            done: false,
-            autoWeight: true,
-          })),
-          notes: "",
-        };
+        sess.exercises[ex.id] = buildInitialExerciseData(ex);
       }
       const data = sess.exercises[ex.id];
       if (data.notes == null) data.notes = "";
       data.sets.forEach(ensureSetShape);
+      // Etiquetas 🏆 siempre según la definición única (limpia las viejas).
+      recalculateExercisePRs(ex.id, data.sets, ex);
     }
 
     startLiveDurationTimer();
@@ -3660,7 +4858,7 @@
         const restSecs = getRestSecsForExercise(ex.id);
         const isSuperset = !!ex.superset || (ex.name && /superserie/i.test(ex.name));
         const supersetTag = isSuperset
-          ? `<div class="hevy-superset-tag"><span class="badge-icon">⚡</span> SUPERSERIE ${ex.superset || "A"}</div>`
+          ? `<div class="hevy-superset-tag"><span class="badge-icon">⚡</span> SUPERSERIE ${escapeHtml(ex.superset || "A")}</div>`
           : "";
 
         const prevFirst = getPreviousSetData(ex.id, 0);
@@ -3784,7 +4982,7 @@
             <div class="hevy-target-line">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
               <span>${escapeHtml(ex.targetReps || `${data.sets.length}x${repsTarget || "8-12"}`)}</span>
-              ${ex.rir != null ? `<span style="margin-left:8px;font-size:0.75rem;color:#a1a1aa">· RIR ${ex.rir}</span>` : ""}
+              ${ex.rir != null ? `<span style="margin-left:8px;font-size:0.75rem;color:#a1a1aa">· RIR ${escapeHtml(ex.rir)}</span>` : ""}
             </div>
 
             <div class="hevy-table">
@@ -3881,6 +5079,12 @@
 
     updateLiveDuration();
     wireRestBanner(main);
+    if (scrollToCurrentOnRender) {
+      scrollToCurrentOnRender = false;
+      const currentId = sess.currentExId || selectedExerciseId;
+      const target = currentId ? document.getElementById(`hevy-ex-${currentId}`) : null;
+      if (target) target.scrollIntoView({ block: "start" });
+    }
 
     // Minimize / back to entreno: el entreno queda guardado tal cual y se
     // aterriza en la lista de su programa, con su progreso en la tarjeta.
@@ -3916,10 +5120,15 @@
       cancelBtn.onclick = () => {
         if (confirm("¿Descartar el entreno en curso? Se perderán las series no guardadas.")) {
           stopLiveDurationTimer();
+          const prevSession = store.activeSession;
           store.activeSession = null;
+          if (!saveStore()) {
+            store.activeSession = prevSession;
+            render();
+            return;
+          }
           releaseScreenWakeLock();
           clearRestTimer();
-          saveStore();
           toast("Entreno descartado");
           setLiveMode(false);
           view = "entreno";
@@ -3961,6 +5170,7 @@
             const firstSet = sess.exercises[exId].sets[0];
             firstSet.weight = chosenWeight;
             firstSet.autoWeight = false;
+            recalculateExercisePRs(exId, sess.exercises[exId].sets, sessionExerciseObj(sess, exId));
             saveStore();
             renderSession(main);
             toast(`Peso fijado a ${chosenWeight} kg`);
@@ -3972,6 +5182,8 @@
     // Quick scroll chips
     $$(".hevy-chip", main).forEach((chip) => {
       chip.onclick = () => {
+        sess.currentExId = chip.dataset.ex;
+        saveStore();
         const target = document.getElementById(`hevy-ex-${chip.dataset.ex}`);
         if (target) {
           target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -4475,7 +5687,7 @@
       html += `</ul></div>`;
     }
     const refs = ((alimentos && alimentos.referencias) || []).filter(
-      (r) => !q || calcNorm(r.grupo + " " + r.ejemplos).includes(q)
+      (r) => !terms.length || terms.every((t) => calcNorm(r.grupo + " " + r.ejemplos).includes(t))
     );
     if (refs.length) {
       html += `<div class="meal-card"><div class="meal-header"><h3>Frutas y verduras (rangos)</h3></div><ul class="food-list">`;
@@ -4716,68 +5928,46 @@
   function dietaPerfilBase() {
     return { actual: { nombre: "", comidas: dietaComidasBase() }, guardadas: [] };
   }
-  function dietaSanitizeComidas(comidas) {
-    if (!Array.isArray(comidas)) return dietaComidasBase();
-    const bloques = new Set(DIETA_BLOQUES.map((b) => b.id));
-    return comidas.slice(0, 12).map((c) => ({
-      id: typeof c.id === "string" && c.id ? c.id : dietaUid(),
-      nombre: typeof c.nombre === "string" ? c.nombre.slice(0, 60) : "Comida",
-      items: (Array.isArray(c.items) ? c.items : [])
-        .filter((i) => i && typeof i.alimentoId === "string")
-        .map((i) => ({
-          uid: typeof i.uid === "string" && i.uid ? i.uid : dietaUid(),
-          alimentoId: i.alimentoId,
-          grupo: bloques.has(i.grupo) ? i.grupo : "extra",
-          cantidad:
-            Number.isFinite(Number(i.cantidad)) && Number(i.cantidad) >= 0
-              ? Number(i.cantidad)
-              : 0,
-        })),
-    }));
-  }
   function loadMiDieta() {
     miDieta = {
       perfil: "gustavo",
       perfiles: { gustavo: dietaPerfilBase(), karla: dietaPerfilBase() },
     };
+    let raw = null;
     try {
-      const raw = localStorage.getItem(MI_DIETA_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && DIETA_PERFILES.some((p) => p.id === parsed.perfil)) {
-        miDieta.perfil = parsed.perfil;
-      }
-      for (const p of DIETA_PERFILES) {
-        const saved = parsed && parsed.perfiles && parsed.perfiles[p.id];
-        if (!saved) continue;
-        miDieta.perfiles[p.id] = {
-          actual: {
-            nombre:
-              saved.actual && typeof saved.actual.nombre === "string"
-                ? saved.actual.nombre.slice(0, 80)
-                : "",
-            comidas: dietaSanitizeComidas(saved.actual && saved.actual.comidas),
-          },
-          guardadas: (Array.isArray(saved.guardadas) ? saved.guardadas : [])
-            .filter((g) => g && typeof g.nombre === "string")
-            .map((g) => ({
-              id: typeof g.id === "string" && g.id ? g.id : dietaUid(),
-              nombre: g.nombre.slice(0, 80),
-              guardadaEn: typeof g.guardadaEn === "string" ? g.guardadaEn : "",
-              comidas: dietaSanitizeComidas(g.comidas),
-            })),
-        };
-      }
+      raw = localStorage.getItem(MI_DIETA_KEY);
     } catch (e) {
       console.warn("No se pudo cargar Mi dieta", e);
+      return;
     }
+    if (!raw) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      console.warn("Mi dieta rota; se preserva en " + MI_DIETA_KEY + ".roto", e);
+      preserveBrokenRaw(MI_DIETA_KEY, raw);
+      return;
+    }
+    const st = { issues: 0 };
+    const clean = sanitizeMiDieta(parsed, false, st);
+    if (!clean) {
+      preserveBrokenRaw(MI_DIETA_KEY, raw);
+      return;
+    }
+    // Si hubo que descartar/corregir algo (una comida null, p. ej.), el
+    // original queda en la clave .roto antes de guardar encima.
+    if (st.issues > 0) preserveBrokenRaw(MI_DIETA_KEY, raw);
+    miDieta = clean;
   }
   function saveMiDieta() {
     try {
       localStorage.setItem(MI_DIETA_KEY, JSON.stringify(miDieta));
+      return true;
     } catch (e) {
       console.warn("No se pudo guardar Mi dieta", e);
-      toast("Error al guardar la dieta. Espacio de almacenamiento lleno.");
+      toast("⚠️ No se pudo guardar la dieta: almacenamiento lleno.", { error: true });
+      return false;
     }
   }
   function dietaPerfilActual() {
@@ -4823,7 +6013,7 @@
     const dia = $("#dieta-total-dia", main);
     if (dia) dia.textContent = dietaTotalesTexto(dietaTotales(perfil.actual.comidas), true);
     for (const comida of perfil.actual.comidas) {
-      const el = $(`[data-dieta-total="${comida.id}"]`, main);
+      const el = $(attrSelector("data-dieta-total", comida.id), main);
       if (el) el.textContent = dietaTotalesTexto(dietaTotales([comida]), false);
     }
   }
@@ -4958,7 +6148,7 @@
       const prog = PROGRAMS.find((pr) => pr.id === p.id);
       const activa = p.id === miDieta.perfil;
       return `
-        <button type="button" class="card card-clickable dieta-perfil ${activa ? "dieta-perfil-activa" : ""}" data-dieta-perfil="${p.id}" aria-pressed="${activa ? "true" : "false"}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
+        <button type="button" class="card card-clickable dieta-perfil ${activa ? "dieta-perfil-activa" : ""}" data-dieta-perfil="${escapeHtml(p.id)}" aria-pressed="${activa ? "true" : "false"}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
           <div class="card-row">
             <div class="card-icon"${prog && prog.photo ? ' style="overflow:hidden;padding:0"' : ""}>${prog && prog.photo ? `<img src="${prog.photo}" alt="" width="44" height="44" style="width:100%;height:100%;object-fit:cover;display:block" />` : "🥗"}</div>
             <div class="card-body">
@@ -4977,17 +6167,26 @@
           const itemsHtml = items
             .map((item) => {
               const food = dietaFoodById(item.alimentoId);
-              if (!food) return "";
+              if (!food) {
+                return `
+              <li class="food-item dieta-item" data-dieta-item="${escapeHtml(item.uid)}">
+                <div class="food-main">
+                  <span class="food-name">⚠ Alimento ya no disponible</span>
+                  <button type="button" class="dieta-quitar" data-dieta-quitar="${escapeHtml(item.uid)}" aria-label="Quitar alimento ya no disponible">✕</button>
+                </div>
+                <div class="food-macro">Estaba en la dieta con cantidad ${escapeHtml(String(item.cantidad).replace(".", ","))} y ya no está en la biblioteca: no suma en los totales. Quítalo con ✕.</div>
+              </li>`;
+              }
               const m = dietaItemMacros(food, item.cantidad);
               return `
-              <li class="food-item dieta-item" data-dieta-item="${item.uid}">
+              <li class="food-item dieta-item" data-dieta-item="${escapeHtml(item.uid)}">
                 <div class="food-main">
                   <span class="food-name">${escapeHtml(food.nombre)}</span>
-                  <button type="button" class="dieta-quitar" data-dieta-quitar="${item.uid}" aria-label="Quitar ${escapeHtml(food.nombre)}">✕</button>
+                  <button type="button" class="dieta-quitar" data-dieta-quitar="${escapeHtml(item.uid)}" aria-label="Quitar ${escapeHtml(food.nombre)}">✕</button>
                 </div>
-                <div class="food-macro">${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""} · <span data-dieta-macros="${item.uid}">${dietaTotalesTexto(m, false)}</span></div>
+                <div class="food-macro">${escapeHtml(food.porcionTexto)}${food.estado ? ` · ${escapeHtml(food.estado)}` : ""} · <span data-dieta-macros="${escapeHtml(item.uid)}">${dietaTotalesTexto(m, false)}</span></div>
                 <div class="dieta-cantidad">
-                  <input type="text" inputmode="decimal" autocomplete="off" data-dieta-cantidad="${item.uid}" value="${String(item.cantidad).replace(".", ",")}" aria-label="Cantidad de ${escapeHtml(food.nombre)}" />
+                  <input type="text" inputmode="decimal" autocomplete="off" data-dieta-cantidad="${escapeHtml(item.uid)}" value="${escapeHtml(String(item.cantidad).replace(".", ","))}" aria-label="Cantidad de ${escapeHtml(food.nombre)}" />
                   <span>${escapeHtml(food.unidadTexto || food.unidad)}</span>
                 </div>
               </li>`;
@@ -4997,21 +6196,21 @@
           <div class="dieta-bloque">
             <div class="dieta-bloque-header">
               <span>${bloque.emoji} ${bloque.name}</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-dieta-add="${comida.id}:${bloque.id}">+ Añadir</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-dieta-add="${escapeHtml(comida.id)}:${escapeHtml(bloque.id)}">+ Añadir</button>
             </div>
             ${itemsHtml ? `<ul class="food-list">${itemsHtml}</ul>` : ""}
           </div>`;
         }).join("");
         return `
-        <div class="meal-card dieta-comida" data-dieta-comida="${comida.id}">
+        <div class="meal-card dieta-comida" data-dieta-comida="${escapeHtml(comida.id)}">
           <div class="meal-header dieta-comida-header">
-            <input type="text" class="dieta-comida-nombre" data-dieta-nombre="${comida.id}" value="${escapeHtml(comida.nombre)}" maxlength="60" aria-label="Nombre de la comida" />
-            <button type="button" class="dieta-quitar" data-dieta-quitar-comida="${comida.id}" aria-label="Quitar comida">✕</button>
+            <input type="text" class="dieta-comida-nombre" data-dieta-nombre="${escapeHtml(comida.id)}" value="${escapeHtml(comida.nombre)}" maxlength="60" aria-label="Nombre de la comida" />
+            <button type="button" class="dieta-quitar" data-dieta-quitar-comida="${escapeHtml(comida.id)}" aria-label="Quitar comida">✕</button>
           </div>
-          <p class="dieta-comida-total" data-dieta-total="${comida.id}">${dietaTotalesTexto(dietaTotales([comida]), false)}</p>
+          <p class="dieta-comida-total" data-dieta-total="${escapeHtml(comida.id)}">${dietaTotalesTexto(dietaTotales([comida]), false)}</p>
           ${bloquesHtml}
           <div style="padding:10px 16px 14px">
-            <button type="button" class="btn btn-ghost btn-block" data-dieta-add-any="${comida.id}">+ Añadir cualquier alimento</button>
+            <button type="button" class="btn btn-ghost btn-block" data-dieta-add-any="${escapeHtml(comida.id)}">+ Añadir cualquier alimento</button>
           </div>
         </div>`;
       })
@@ -5019,22 +6218,26 @@
 
     const guardadasHtml = perfil.guardadas.length
       ? perfil.guardadas
-          .map(
-            (g) => `
+          .map((g) => {
+            const faltan = g.comidas.reduce(
+              (n, c) => n + c.items.filter((i) => !dietaFoodById(i.alimentoId)).length,
+              0
+            );
+            return `
           <div class="card dieta-guardada">
             <div class="card-row">
               <div class="card-icon">💾</div>
               <div class="card-body">
                 <h3>${escapeHtml(g.nombre)}</h3>
-                <p>${g.comidas.length} comidas · ${dietaTotalesTexto(dietaTotales(g.comidas), false)}${g.guardadaEn ? ` · ${escapeHtml(fmtDateShort(g.guardadaEn))}` : ""}</p>
+                <p>${g.comidas.length} comidas · ${dietaTotalesTexto(dietaTotales(g.comidas), false)}${g.guardadaEn ? ` · ${escapeHtml(fmtDateShort(g.guardadaEn))}` : ""}${faltan ? ` · ⚠ ${faltan} alimento${faltan === 1 ? "" : "s"} ya no disponible${faltan === 1 ? "" : "s"}` : ""}</p>
               </div>
             </div>
             <div class="dieta-guardada-acciones">
-              <button type="button" class="btn btn-primary btn-sm" data-dieta-cargar="${g.id}">Cargar</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-dieta-borrar="${g.id}">Borrar</button>
+              <button type="button" class="btn btn-primary btn-sm" data-dieta-cargar="${escapeHtml(g.id)}">Cargar</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-dieta-borrar="${escapeHtml(g.id)}">Borrar</button>
             </div>
-          </div>`
-          )
+          </div>`;
+          })
           .join("")
       : `<div class="empty-state"><p>Aún no hay dietas guardadas de ${escapeHtml(perfilInfo.name)}. Monta la dieta y pulsa «Guardar dieta».</p></div>`;
 
@@ -5044,7 +6247,7 @@
       <div class="kcal-total dieta-total-dia">Total del día · <strong id="dieta-total-dia">${dietaTotalesTexto(dietaTotales(actual.comidas), true)}</strong></div>
       <p class="section-label">Comidas (${actual.comidas.length})</p>
       ${comidasHtml}
-      <button type="button" class="btn btn-ghost btn-block" id="dieta-add-comida" style="margin-bottom:14px">+ Añadir comida</button>
+      <button type="button" class="btn btn-ghost btn-block" id="dieta-add-comida" style="margin-bottom:14px" ${actual.comidas.length >= DIETA_MAX_COMIDAS ? "disabled" : ""}>${actual.comidas.length >= DIETA_MAX_COMIDAS ? `+ Añadir comida (máximo ${DIETA_MAX_COMIDAS})` : "+ Añadir comida"}</button>
       <div class="meal-card dieta-guardar">
         <div class="meal-header"><h3>Guardar esta dieta</h3></div>
         <div style="padding:0 16px 14px">
@@ -5080,21 +6283,56 @@
     });
 
     $$("[data-dieta-cantidad]", main).forEach((input) => {
-      input.oninput = () => {
-        const uid = input.dataset.dietaCantidad;
+      const buscarItem = () => {
         for (const comida of actual.comidas) {
-          const item = comida.items.find((i) => i.uid === uid);
-          if (!item) continue;
-          const v = parseFloat(String(input.value).replace(",", "."));
-          item.cantidad = Number.isFinite(v) && v >= 0 ? v : 0;
-          saveMiDieta();
-          const food = dietaFoodById(item.alimentoId);
-          const macros = $(`[data-dieta-macros="${uid}"]`, main);
-          if (food && macros) {
-            macros.textContent = dietaTotalesTexto(dietaItemMacros(food, item.cantidad), false);
+          const item = comida.items.find((i) => i.uid === input.dataset.dietaCantidad);
+          if (item) return item;
+        }
+        return null;
+      };
+      const refrescar = (item) => {
+        const food = dietaFoodById(item.alimentoId);
+        const macros = $(attrSelector("data-dieta-macros", item.uid), main);
+        if (food && macros) {
+          macros.textContent = dietaTotalesTexto(dietaItemMacros(food, item.cantidad), false);
+        }
+        dietaRefrescarTotales(main);
+      };
+      input.oninput = () => {
+        const item = buscarItem();
+        if (!item) return;
+        // Vaciar el campo mientras edita no guarda 0: si la app se cierra
+        // en ese momento, la cantidad anterior sigue guardada.
+        if (String(input.value).trim() === "") return;
+        const v = dietaParseCantidad(input.value);
+        if (v == null) return;
+        const food = dietaFoodById(item.alimentoId);
+        item.cantidad = Math.min(v, dietaCantidadMax(food));
+        saveMiDieta();
+        refrescar(item);
+      };
+      input.onblur = () => {
+        const item = buscarItem();
+        if (!item) return;
+        // Al salir del campo sí: vacío queda a 0, texto raro vuelve al
+        // valor guardado y lo que pase del tope se queda en el tope.
+        if (String(input.value).trim() === "") {
+          item.cantidad = 0;
+        } else {
+          const v = dietaParseCantidad(input.value);
+          if (v != null) {
+            const food = dietaFoodById(item.alimentoId);
+            item.cantidad = Math.min(v, dietaCantidadMax(food));
           }
-          dietaRefrescarTotales(main);
-          break;
+        }
+        saveMiDieta();
+        input.value = String(item.cantidad).replace(".", ",");
+        refrescar(item);
+      };
+      input.onkeydown = (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          input.blur();
         }
       };
     });
@@ -5131,6 +6369,10 @@
     });
 
     $("#dieta-add-comida", main).onclick = () => {
+      if (actual.comidas.length >= DIETA_MAX_COMIDAS) {
+        toast(`Máximo ${DIETA_MAX_COMIDAS} comidas por dieta`);
+        return;
+      }
       const nombres = ["Desayuno", "Almuerzo", "Merienda", "Cena"];
       actual.comidas.push({
         id: dietaUid(),
@@ -5237,7 +6479,7 @@
         const classes = ["bw-day"];
         if (selected) classes.push("selected");
         return `
-          <button type="button" class="${classes.join(" ")}" data-bw-date="${d.key}" aria-label="Día ${d.letter}" aria-pressed="${selected}">
+          <button type="button" class="${classes.join(" ")}" data-bw-date="${escapeHtml(d.key)}" aria-label="Día ${d.letter}" aria-pressed="${selected}">
             <span class="bw-day-letter">${d.letter}</span>
             <span class="bw-day-dot${d.hasData || selected ? " on" : ""}${selected ? " selected" : ""}"></span>
           </button>`;
@@ -5254,7 +6496,7 @@
           const prev = recent[i + 1] ? recent[i + 1].weight : null;
           const delta = fmtBwDelta(entry.weight, prev);
           return `
-            <button type="button" class="bw-record" data-bw-jump="${entry.date}">
+            <button type="button" class="bw-record" data-bw-jump="${escapeHtml(entry.date)}">
               <span class="bw-record-date">${escapeHtml(fmtBwListDate(entry.date))}</span>
               <span class="bw-record-weight">${fmtBwWeight(entry.weight)} kg</span>
               <span class="bw-record-delta ${delta.cls}">${escapeHtml(delta.text)}</span>
@@ -5288,14 +6530,14 @@
               <div class="card history-item cardio-history-item">
                 <div class="flex-between">
                   <h3 style="font-size:1rem;font-weight:700">🏃 ${escapeHtml(h.routineName || "Cardio")}</h3>
-                  <span class="badge" style="background:#0284c7;color:#fff">${h.durationMinutes} min</span>
+                  <span class="badge" style="background:#0284c7;color:#fff">${escapeHtml(h.durationMinutes)} min</span>
                 </div>
                 <p class="text-muted" style="font-size:0.78rem;margin-top:4px">${fmtDate(h.finishedAt)}</p>
                 <div class="history-cardio-meta">
-                  ${h.calories ? `<span class="set-chip">🔥 ${h.calories} kcal</span>` : ""}
-                  ${h.distance ? `<span class="set-chip">📍 ${h.distance} km</span>` : ""}
-                  ${h.hrAvg ? `<span class="set-chip">❤️ ${h.hrAvg} ppm</span>` : ""}
-                  ${h.rpe ? `<span class="set-chip">⚡ RPE ${h.rpe}</span>` : ""}
+                  ${h.calories ? `<span class="set-chip">🔥 ${escapeHtml(h.calories)} kcal</span>` : ""}
+                  ${h.distance ? `<span class="set-chip">📍 ${escapeHtml(h.distance)} km</span>` : ""}
+                  ${h.hrAvg ? `<span class="set-chip">❤️ ${escapeHtml(h.hrAvg)} ppm</span>` : ""}
+                  ${h.rpe ? `<span class="set-chip">⚡ RPE ${escapeHtml(h.rpe)}</span>` : ""}
                 </div>
                 ${h.notes ? `<p class="history-notes-text"><em>${escapeHtml(h.notes)}</em></p>` : ""}
               </div>`;
@@ -5305,10 +6547,10 @@
             .map((ex) => {
               const chips = (ex.sets || [])
                 .map((s) => {
-                  const rir = s.rir != null ? ` RIR${s.rir}` : "";
+                  const rir = s.rir != null ? ` RIR${escapeHtml(s.rir)}` : "";
                   const tag = s.type === "warmup" ? " [W]" : s.type === "drop" ? " [D]" : s.type === "failure" ? " [F]" : "";
                   const prTag = s.isPR ? " 🏆" : "";
-                  return `<span class="set-chip">${fmtWeight(s.weight)}×${s.reps}${rir}${tag}${prTag}</span>`;
+                  return `<span class="set-chip">${fmtWeight(s.weight)}×${escapeHtml(s.reps)}${rir}${tag}${prTag}</span>`;
                 })
                 .join("");
               return `<div><strong style="color:inherit">${escapeHtml(ex.name)}</strong><br/>${chips}</div>`;
@@ -5414,19 +6656,7 @@
     `;
 
     bindBodyWeight(main);
-
-    // Bind backup buttons
-    const btnExp = $("#btn-export-backup", main);
-    if (btnExp) btnExp.onclick = () => exportBackupJSON();
-    const inImp = $("#input-import-backup", main);
-    if (inImp) {
-      inImp.onchange = (e) => {
-        const file = e.target.files?.[0];
-        if (file) importBackupJSON(file);
-      };
-    }
-    const btnCsv = $("#btn-export-csv", main);
-    if (btnCsv) btnCsv.onclick = () => exportHistoryCSV();
+    bindBackupButtons(main);
   }
 
   function bindBodyWeight(main) {
@@ -5538,11 +6768,105 @@
     } else if (name === "comer") {
       view = "comer";
       selectedRoutineId = null;
+      loadAlimentos(); // en segundo plano, para la calculadora
     } else if (name === "dieta") {
       view = "dieta";
       selectedRoutineId = null;
+      loadAlimentos();
     }
     render();
+  }
+
+  // ——— Carga de datos con timeout y copia local ———
+  // Red lenta o error HTTP del servidor: se usa la copia guardada en el
+  // móvil en vez de quedarse en blanco o sin biblioteca.
+  function fetchJsonWithTimeout(url, timeoutMs) {
+    const controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => controller.abort(), timeoutMs || 2500)
+      : null;
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+    };
+    return fetch(url, controller ? { signal: controller.signal } : undefined).then(
+      (res) => {
+        if (!res.ok) {
+          clear();
+          throw new Error("HTTP " + res.status + " al cargar " + url);
+        }
+        return res.json().then(
+          (data) => {
+            clear();
+            return data;
+          },
+          (err) => {
+            clear();
+            throw err;
+          }
+        );
+      },
+      (err) => {
+        clear();
+        throw err;
+      }
+    );
+  }
+
+  // pick: qué parte se guarda en la copia local (routines.json -> array).
+  function loadJsonWithLocalCopy(url, cacheKey, pick) {
+    return fetchJsonWithTimeout(url, 2500)
+      .then((data) => {
+        const value = pick ? pick(data) : data;
+        if (value == null) throw new Error("Datos no válidos en " + url);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(value));
+        } catch (e) {}
+        return { data: value, fromCache: false };
+      })
+      .catch((err) => {
+        try {
+          const raw = localStorage.getItem(cacheKey);
+          if (raw) return { data: JSON.parse(raw), fromCache: true };
+        } catch (e) {}
+        throw err;
+      });
+  }
+
+  function cachedAlimentos() {
+    try {
+      const raw = localStorage.getItem("gus-cached-alimentos");
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Alimentos (116 KB) solo hacen falta en Comer/calculadora y Dieta:
+  // copia local al instante si la hay y refresco en segundo plano.
+  function loadAlimentos() {
+    if (alimentosPromise) return alimentosPromise;
+    if (!alimentos) alimentos = cachedAlimentos();
+    const hadAlimentos = !!alimentos;
+    alimentosLoadFailed = false;
+    alimentosPromise = loadJsonWithLocalCopy(
+      "alimentos.json",
+      "gus-cached-alimentos"
+    ).then(
+      (result) => {
+        alimentos = result.data;
+        alimentosLoadFailed = false;
+        if (!hadAlimentos && (view === "dieta" || view === "alimentos")) render();
+      },
+      () => {
+        // Sin red, con error HTTP y sin copia: Dieta/calculadora avisan.
+        // Se permite reintentar al volver a entrar en la pestaña.
+        alimentosPromise = null;
+        alimentosLoadFailed = !alimentos;
+        if (!alimentos && (view === "dieta" || view === "alimentos")) render();
+      }
+    );
+    return alimentosPromise;
   }
 
   // ——— Init ———
@@ -5552,53 +6876,43 @@
     loadBodyWeights();
     loadMiDieta();
 
-    try {
-      const [dietRes, routRes] = await Promise.all([
-        fetch("dieta.json"),
-        fetch("routines.json"),
-      ]);
-      if (!dietRes.ok || !routRes.ok) throw new Error("Error HTTP al cargar datos");
-      dieta = await dietRes.json();
-      const routData = await routRes.json();
-      routines = routData.routines;
-      // Cache locally for offline backup
-      try {
-        localStorage.setItem("gus-cached-dieta", JSON.stringify(dieta));
-        localStorage.setItem("gus-cached-routines", JSON.stringify(routines));
-      } catch (e) {}
-    } catch (err) {
-      console.warn("Fallo en la red, intentando cargar desde respaldo offline:", err);
-      const cachedDiet = localStorage.getItem("gus-cached-dieta");
-      const cachedRout = localStorage.getItem("gus-cached-routines");
-      if (cachedDiet && cachedRout) {
-        dieta = JSON.parse(cachedDiet);
-        routines = JSON.parse(cachedRout);
-        toast("Modo offline: usando datos guardados");
-      } else {
-        throw err;
-      }
+    // Dieta oficial y rutinas sí hacen falta para pintar; cada una con su
+    // timeout y su copia local, sin que una tumbe a la otra.
+    const settle = (promise) =>
+      promise.then(
+        (result) => ({ ok: true, result }),
+        (err) => ({ ok: false, err })
+      );
+    const [dietOutcome, routOutcome] = await Promise.all([
+      settle(loadJsonWithLocalCopy("dieta.json", "gus-cached-dieta")),
+      settle(
+        loadJsonWithLocalCopy("routines.json", "gus-cached-routines", (data) =>
+          data && Array.isArray(data.routines) ? data.routines : null
+        )
+      ),
+    ]);
+    if (!dietOutcome.ok) throw dietOutcome.err;
+    if (!routOutcome.ok) throw routOutcome.err;
+    dieta = dietOutcome.result.data;
+    routines = routOutcome.result.data;
+    const bootNotices = [];
+    if (dietOutcome.result.fromCache || routOutcome.result.fromCache) {
+      bootNotices.push("Modo offline: usando datos guardados");
     }
 
-    // Biblioteca de alimentos (sección aparte): si falla, la app sigue igual.
-    try {
-      const aliRes = await fetch("alimentos.json");
-      if (aliRes.ok) {
-        alimentos = await aliRes.json();
-        try {
-          localStorage.setItem("gus-cached-alimentos", JSON.stringify(alimentos));
-        } catch (e) {}
-      }
-    } catch (e) {
-      try {
-        const cachedAli = localStorage.getItem("gus-cached-alimentos");
-        if (cachedAli) alimentos = JSON.parse(cachedAli);
-      } catch (e2) {}
-    }
+    // Alimentos no bloquean el primer pintado: copia local ya, red detrás.
+    alimentos = cachedAlimentos();
+    loadAlimentos();
 
-    // Clean up any active session that belongs to a deleted/previous routine
-    if (store.activeSession && !routines.some((r) => r.id === store.activeSession.routineId)) {
-      store.activeSession = null;
-      saveStore();
+    // Sesión huérfana (su rutina ya no existe): conservar y avisar, nunca
+    // borrar sin decir nada. Se puede descartar desde Hoy.
+    if (
+      store.activeSession &&
+      !routines.some((r) => r.id === store.activeSession.routineId)
+    ) {
+      bootNotices.push(
+        "⚠️ Tu entreno en curso es de una rutina que ya no existe. Lo he conservado; descártalo desde Hoy si ya no lo quieres."
+      );
     }
 
     seedLastTimes();
@@ -5608,6 +6922,24 @@
     });
 
     if ("serviceWorker" in navigator) {
+      // Solo recargar por actualización si ya había una versión anterior
+      // controlando (en la primera instalación no), y nunca a media
+      // sesión en pantalla: se pospone hasta salir de ella.
+      const hadController = !!navigator.serviceWorker.controller;
+      let updateReloadPending = false;
+      const maybeReloadForUpdate = () => {
+        if (!updateReloadPending) return;
+        if (view === "session" || view === "exercise" || view === "summary") return;
+        updateReloadPending = false;
+        flushSessionInputs();
+        window.location.reload();
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController) return;
+        updateReloadPending = true;
+        maybeReloadForUpdate();
+      });
+      setInterval(maybeReloadForUpdate, 5000);
       navigator.serviceWorker
         .register("sw.js")
         .then((reg) => {
@@ -5616,18 +6948,16 @@
         .catch((err) => {
           console.warn("ServiceWorker registration failed:", err);
         });
-
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (!refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
-      });
     }
 
     // If there's an active session, don't auto-open it — show on Hoy
     render();
+    if (bootNotices.length) {
+      toast(bootNotices.join(" "), {
+        error: bootNotices.some((n) => n.startsWith("⚠️")),
+        duration: 6000,
+      });
+    }
   }
 
   init().catch((err) => {
