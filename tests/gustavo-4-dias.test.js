@@ -99,4 +99,14 @@ assert.strictEqual(ctx.getWeightUpNotice(incline, ctx.store.history, now), null,
 ctx.store.lastByExercise[incline.id] = { weight: 60, reps: 8 };
 assert.strictEqual(ctx.initialWeightForExercise(incline, ctx.store.history, now), 60, "precarga último peso");
 
+// Descripciones enteras en sesión: el cuadro de nota crece al texto
+// completo (sin scroll interno que lo corte) y se reajusta al escribir,
+// al desplegar con la pastilla «Nota» y al girar el móvil.
+assert(src.includes("fitNotesTextarea"), "falta el autoajuste de la nota");
+assert(src.includes("tx.scrollHeight"), "la altura no sale del texto completo");
+const css = fs.readFileSync(path.join(root, "src/styles.css"), "utf8");
+assert(/\.hevy-notes-input \{[^}]*overflow: hidden/.test(css), "nota con scroll interno");
+const longest = Math.max(...g4.flatMap((r) => r.exercises.map((e) => (e.notes || "").length)));
+assert(longest > 700, `descripción más larga inesperada: ${longest}`);
+
 console.log("gustavo-4-dias: OK (49 rutinas, 32 nuevas, progresión verificada)");

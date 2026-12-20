@@ -5346,14 +5346,31 @@
       };
     });
 
-    // Notes pill toggle & input
+    // Notes pill toggle & input. La nota lleva la descripción del ejercicio
+    // (en Gustavo 4 días, hasta ~734 caracteres): el cuadro crece hasta
+    // enseñarla entera, sin scroll interno que la corte. Con la pastilla
+    // «Nota» se puede ocultar como antes.
+    const fitNotesTextarea = (tx) => {
+      if (!tx || tx.offsetParent === null) return;
+      tx.style.height = "auto";
+      tx.style.height = `${tx.scrollHeight + 2}px`;
+    };
+    if (!window.__gfNotesResize) {
+      window.__gfNotesResize = true;
+      window.addEventListener("resize", () => {
+        document.querySelectorAll(".hevy-notes-input").forEach(fitNotesTextarea);
+      });
+    }
     $$(".btn-hevy-notes-toggle", main).forEach((btn) => {
       btn.onclick = () => {
         const wrap = document.getElementById(`hevy-notes-wrap-${btn.dataset.ex}`);
         if (wrap) {
           wrap.classList.toggle("hidden");
           const tx = wrap.querySelector("textarea");
-          if (tx && !wrap.classList.contains("hidden")) tx.focus();
+          if (tx && !wrap.classList.contains("hidden")) {
+            fitNotesTextarea(tx);
+            tx.focus();
+          }
         }
       };
     });
@@ -5365,7 +5382,11 @@
           saveStore();
         }
       };
-      tx.addEventListener("input", saveNote);
+      fitNotesTextarea(tx);
+      tx.addEventListener("input", () => {
+        fitNotesTextarea(tx);
+        saveNote();
+      });
       tx.addEventListener("blur", saveNote);
     });
 

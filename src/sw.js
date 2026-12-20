@@ -2,7 +2,7 @@
    Network-first con timeout para código y datos: actualización inmediata
    si hay red, copia en caché si la red tarda, falla o devuelve error.
    Iconos e imágenes: cache-first y sin precargar (se guardan al pedirlos). */
-const CACHE_NAME = "gus-fitness-v26";
+const CACHE_NAME = "gus-fitness-v27";
 const NETWORK_TIMEOUT_MS = 2000;
 // Solo lo imprescindible para arrancar sin conexión. alimentos.json no se
 // precarga: la app lo pide en segundo plano y queda en caché al llegar.
