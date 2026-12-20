@@ -1094,7 +1094,9 @@ body { overflow: hidden; }
   font-size: 0.88rem;
   padding: 10px 12px;
   outline: none;
-  resize: vertical;
+  /* La altura la ajusta el JS al texto completo: sin scroll interno. */
+  resize: none;
+  overflow: hidden;
   box-sizing: border-box;
 }
 .hevy-notes-input:focus {

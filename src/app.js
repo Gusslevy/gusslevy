@@ -884,7 +884,7 @@
 
   function isIsoExercise(ex) {
     const name = typeof ex === "string" ? ex : (ex && ex.name) || "";
-    return /lateral|p[aá]jaro|curl.*polea|martillo|tr[ií]ceps.*polea|mu[ñn]eca/i.test(name);
+    return /lateral|p[aá]jaro|curl.*polea|martillo|tr[ií]ceps.*polea|mu[ñn]eca|side laterals|rear delt|hammer curl|pushdown|y-raises|6-ways|front raise|hang and swing/i.test(name);
   }
 
   // Paso de subida proporcional sin cambiar la filosofía (paso pequeño de
@@ -2519,7 +2519,8 @@
   let tab = "hoy";
   let view = "hoy"; // hoy | entreno | session | exercise | summary | comer | dieta
   let selectedRoutineId = null;
-  let selectedProgramId = null; // gustavo | karla | gustavo-en-paro | null = elegir programa
+  let selectedProgramId = null; // gustavo | karla | gustavo-en-paro | gustavo-4-dias | null = elegir programa
+  let selectedWeekId = null; // semana dentro de Gustavo 4 días (g4-s1..g4-s8) | null = elegir semana
   let selectedExerciseId = null;
   let selectedSetByExercise = {};
 
@@ -3464,7 +3465,7 @@
       resumeSessionClock(store.activeSession);
       saveStore();
       selectedRoutineId = routineId;
-      selectedProgramId = programIdForRoutine(routineId);
+      selectProgramForRoutine(routineId);
       selectedExerciseId =
         store.activeSession.currentExId ||
         (routines.find((r) => r.id === routineId) || {}).exercises?.[0]?.id ||
@@ -3497,7 +3498,7 @@
     };
     saveStore();
     selectedRoutineId = routineId;
-    selectedProgramId = programIdForRoutine(routineId);
+    selectProgramForRoutine(routineId);
     selectedExerciseId = store.activeSession.currentExId;
     requestScreenWakeLock();
     view = "session";
@@ -3621,7 +3622,7 @@
       return;
     }
     selectedRoutineId = store.activeSession.routineId;
-    selectedProgramId = programIdForRoutine(store.activeSession.routineId);
+    selectProgramForRoutine(store.activeSession.routineId);
     selectedExerciseId = store.activeSession.currentExId || null;
     scrollToCurrentOnRender = true;
     view = "session";
@@ -4166,7 +4167,7 @@
         saveStore();
         tab = "entreno";
         selectedRoutineId = active.routineId;
-        selectedProgramId = programIdForRoutine(active.routineId);
+        selectProgramForRoutine(active.routineId);
         selectedExerciseId = active.currentExId || null;
         scrollToCurrentOnRender = true;
         view = "session";
@@ -4263,7 +4264,8 @@
   }
 
   // ——— Entreno (programas y lista de rutinas) ———
-  // Tres programas de Gus: solo agrupan las rutinas existentes, sin cambiar ids ni datos.
+  // Programas de Gus: solo agrupan rutinas, sin cambiar ids ni datos.
+  // Gustavo 4 días va por semanas: programa -> semana -> días -> sesión.
   const PROGRAMS = [
     {
       id: "gustavo",
@@ -4312,11 +4314,47 @@
         "fase2-domingo-cardio",
       ],
     },
+    {
+      id: "gustavo-4-dias",
+      name: "Gustavo 4 días",
+      emoji: "🏋️",
+      // Misma foto de Gustavo que el programa Gustavo (se asigna tras el array).
+      detail: "8 semanas · 4 días por semana",
+      routineIds: ["g4-s1-lunes", "g4-s1-martes", "g4-s1-jueves", "g4-s1-viernes", "g4-s2-lunes", "g4-s2-martes", "g4-s2-jueves", "g4-s2-viernes", "g4-s3-lunes", "g4-s3-martes", "g4-s3-jueves", "g4-s3-viernes", "g4-s4-lunes", "g4-s4-martes", "g4-s4-jueves", "g4-s4-viernes", "g4-s5-lunes", "g4-s5-martes", "g4-s5-jueves", "g4-s5-viernes", "g4-s6-lunes", "g4-s6-martes", "g4-s6-jueves", "g4-s6-viernes", "g4-s7-lunes", "g4-s7-martes", "g4-s7-jueves", "g4-s7-viernes", "g4-s8-lunes", "g4-s8-martes", "g4-s8-jueves", "g4-s8-viernes"],
+      weeks: [
+        { id: "g4-s1", name: "Semana 1", detail: "Bloque 1 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s1-lunes", "g4-s1-martes", "g4-s1-jueves", "g4-s1-viernes"] },
+        { id: "g4-s2", name: "Semana 2", detail: "Bloque 1 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s2-lunes", "g4-s2-martes", "g4-s2-jueves", "g4-s2-viernes"] },
+        { id: "g4-s3", name: "Semana 3", detail: "Bloque 1 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s3-lunes", "g4-s3-martes", "g4-s3-jueves", "g4-s3-viernes"] },
+        { id: "g4-s4", name: "Semana 4", detail: "Bloque 1 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s4-lunes", "g4-s4-martes", "g4-s4-jueves", "g4-s4-viernes"] },
+        { id: "g4-s5", name: "Semana 5", detail: "Bloque 2 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s5-lunes", "g4-s5-martes", "g4-s5-jueves", "g4-s5-viernes"] },
+        { id: "g4-s6", name: "Semana 6", detail: "Bloque 2 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s6-lunes", "g4-s6-martes", "g4-s6-jueves", "g4-s6-viernes"] },
+        { id: "g4-s7", name: "Semana 7", detail: "Bloque 2 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s7-lunes", "g4-s7-martes", "g4-s7-jueves", "g4-s7-viernes"] },
+        { id: "g4-s8", name: "Semana 8", detail: "Bloque 2 · Lunes, Martes, Jueves y Viernes", routineIds: ["g4-s8-lunes", "g4-s8-martes", "g4-s8-jueves", "g4-s8-viernes"] },
+      ],
+    },
   ];
+
+  // Gustavo 4 días reutiliza la foto de Gustavo, sin incrustarla otra vez.
+  PROGRAMS.find((p) => p.id === "gustavo-4-dias").photo =
+    PROGRAMS.find((p) => p.id === "gustavo").photo;
 
   function programIdForRoutine(routineId) {
     const pr = PROGRAMS.find((p) => p.routineIds.includes(routineId));
     return pr ? pr.id : null;
+  }
+
+  function weekIdForRoutine(routineId) {
+    const pr = PROGRAMS.find((p) => p.weeks && p.routineIds.includes(routineId));
+    if (!pr) return null;
+    const wk = pr.weeks.find((w) => w.routineIds.includes(routineId));
+    return wk ? wk.id : null;
+  }
+
+  // Entrar a un programa desde una rutina (sesión en curso, atrás, pestaña):
+  // deja también elegida su semana si el programa va por semanas.
+  function selectProgramForRoutine(routineId) {
+    selectedProgramId = programIdForRoutine(routineId);
+    selectedWeekId = weekIdForRoutine(routineId);
   }
 
   function programRoutines(program) {
@@ -4377,7 +4415,7 @@
               <div class="card-icon"${pr.photo ? ' style="overflow:hidden;padding:0"' : ""}>${pr.photo ? `<img src="${pr.photo}" alt="" width="44" height="44" style="width:100%;height:100%;object-fit:cover;display:block">` : pr.emoji}</div>
               <div class="card-body">
                 <h3>${escapeHtml(pr.name)} ${hasActive ? `<span class="badge">En curso</span>` : ""}</h3>
-                <p>${list.length} días · ${escapeHtml(pr.detail)}</p>
+                <p>${pr.weeks ? escapeHtml(pr.detail) : `${list.length} días · ${escapeHtml(pr.detail)}`}</p>
               </div>
               <span class="chevron">›</span>
             </div>
@@ -4396,30 +4434,81 @@
         el.onclick = () => {
           persistActiveSession();
           selectedProgramId = el.dataset.program;
+          selectedWeekId = null;
           render();
         };
       });
-    } else {
-      // Dentro de un programa: solo sus rutinas, con vuelta clara a elegir otro.
+    } else if (program.weeks && !program.weeks.some((w) => w.id === selectedWeekId)) {
+      // Gustavo 4 días: primero elegir semana, cada una con sus días.
       setTopbar("Entreno", program.name, {
         back: () => {
           persistActiveSession();
           selectedProgramId = null;
+          selectedWeekId = null;
           render();
         },
       });
-      const cards = programRoutines(program)
-        .map((r) => routineCardHtml(r, active))
-        .join("");
+      const weekCards = program.weeks.map((wk) => {
+        const hasActive = active && wk.routineIds.includes(active.routineId);
+        return `
+          <button type="button" class="card card-clickable week-card" data-week="${escapeHtml(wk.id)}" style="display:block;width:100%;text-align:left;font-family:inherit;color:inherit">
+            <div class="card-row">
+              <div class="card-icon">📅</div>
+              <div class="card-body">
+                <h3>${escapeHtml(wk.name)} ${hasActive ? `<span class="badge">En curso</span>` : ""}</h3>
+                <p>4 días · ${escapeHtml(wk.detail)}</p>
+              </div>
+              <span class="chevron">›</span>
+            </div>
+          </button>`;
+      }).join("");
       main.innerHTML = `
         <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">‹ Cambiar de programa</button>
-        <p class="section-label">${escapeHtml(program.name)}</p>
-        ${cards}
+        <p class="section-label">${escapeHtml(program.name)} · Elige semana</p>
+        ${weekCards}
         ${cardioBannerHtml}
       `;
       $("#btn-change-program", main).onclick = () => {
         persistActiveSession();
         selectedProgramId = null;
+        selectedWeekId = null;
+        render();
+      };
+      $$(".week-card", main).forEach((el) => {
+        el.onclick = () => {
+          persistActiveSession();
+          selectedWeekId = el.dataset.week;
+          render();
+        };
+      });
+    } else {
+      // Dentro de un programa (o de una semana): solo sus rutinas, con
+      // vuelta clara a elegir otra semana u otro programa.
+      const week = program.weeks
+        ? program.weeks.find((w) => w.id === selectedWeekId)
+        : null;
+      setTopbar("Entreno", week ? `${program.name} · ${week.name}` : program.name, {
+        back: () => {
+          persistActiveSession();
+          if (week) selectedWeekId = null;
+          else selectedProgramId = null;
+          render();
+        },
+      });
+      const list = week
+        ? week.routineIds.map((id) => routines.find((r) => r.id === id)).filter(Boolean)
+        : programRoutines(program);
+      const cards = list.map((r) => routineCardHtml(r, active)).join("");
+      main.innerHTML = `
+        <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">${week ? "‹ Cambiar de semana" : "‹ Cambiar de programa"}</button>
+        <p class="section-label">${escapeHtml(week ? `${program.name} · ${week.name}` : program.name)}</p>
+        ${cards}
+        ${cardioBannerHtml}
+      `;
+      $("#btn-change-program", main).onclick = () => {
+        persistActiveSession();
+        if (week) selectedWeekId = null;
+        else selectedProgramId = null;
         render();
       };
     }
@@ -4452,6 +4541,12 @@
       "fase2-sabado": "🦵",
       "fase2-domingo-cardio": "🏃‍♂️",
     };
+    if (id.startsWith("g4-")) {
+      if (id.endsWith("-lunes")) return "🏋️";
+      if (id.endsWith("-martes")) return "🦵";
+      if (id.endsWith("-jueves")) return "💪";
+      if (id.endsWith("-viernes")) return "🔥";
+    }
     return map[id] || "📋";
   }
 
@@ -5095,7 +5190,7 @@
         stopLiveDurationTimer();
         setLiveMode(false);
         if (store.activeSession) {
-          selectedProgramId = programIdForRoutine(store.activeSession.routineId);
+          selectProgramForRoutine(store.activeSession.routineId);
         }
         selectedRoutineId = null;
         view = "entreno";
@@ -5251,14 +5346,31 @@
       };
     });
 
-    // Notes pill toggle & input
+    // Notes pill toggle & input. La nota lleva la descripción del ejercicio
+    // (en Gustavo 4 días, hasta ~734 caracteres): el cuadro crece hasta
+    // enseñarla entera, sin scroll interno que la corte. Con la pastilla
+    // «Nota» se puede ocultar como antes.
+    const fitNotesTextarea = (tx) => {
+      if (!tx || tx.offsetParent === null) return;
+      tx.style.height = "auto";
+      tx.style.height = `${tx.scrollHeight + 2}px`;
+    };
+    if (!window.__gfNotesResize) {
+      window.__gfNotesResize = true;
+      window.addEventListener("resize", () => {
+        document.querySelectorAll(".hevy-notes-input").forEach(fitNotesTextarea);
+      });
+    }
     $$(".btn-hevy-notes-toggle", main).forEach((btn) => {
       btn.onclick = () => {
         const wrap = document.getElementById(`hevy-notes-wrap-${btn.dataset.ex}`);
         if (wrap) {
           wrap.classList.toggle("hidden");
           const tx = wrap.querySelector("textarea");
-          if (tx && !wrap.classList.contains("hidden")) tx.focus();
+          if (tx && !wrap.classList.contains("hidden")) {
+            fitNotesTextarea(tx);
+            tx.focus();
+          }
         }
       };
     });
@@ -5270,7 +5382,11 @@
           saveStore();
         }
       };
-      tx.addEventListener("input", saveNote);
+      fitNotesTextarea(tx);
+      tx.addEventListener("input", () => {
+        fitNotesTextarea(tx);
+        saveNote();
+      });
       tx.addEventListener("blur", saveNote);
     });
 
@@ -6762,9 +6878,8 @@
       selectedRoutineId = null;
       // Con entreno en curso se entra a su programa (tarjeta con progreso,
       // tocarla lo restaura tal cual); sin entreno, a elegir programa.
-      selectedProgramId = store.activeSession
-        ? programIdForRoutine(store.activeSession.routineId)
-        : null;
+      if (store.activeSession) selectProgramForRoutine(store.activeSession.routineId);
+      else { selectedProgramId = null; selectedWeekId = null; }
     } else if (name === "comer") {
       view = "comer";
       selectedRoutineId = null;
