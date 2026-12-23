@@ -10,6 +10,10 @@
   const REST_DEFAULT_SECS = 90;
   const REST_PRESETS = [60, 90, 120, 180];
   const BODY_WEIGHT_KEY = "gus-fitness-body-weight";
+  // Sincronización (solo entrenamiento de Gustavo): código automático y
+  // estado de subida, en su propia clave. No va en la copia de seguridad.
+  const SYNC_KEY = "gus-fitness-sincronizacion";
+  const SYNC_URL = "/api/sincronizar";
   const BODY_WEIGHT_DEFAULT = 80;
   const BODY_WEIGHT_STEP = 0.1;
   const WEEKDAY_LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
@@ -1657,6 +1661,477 @@
     if (btnCsv) btnCsv.onclick = () => exportHistoryCSV();
   }
 
+  // ——— Sincronización: solo el entrenamiento de Gustavo ———
+  // Sube al servidor las sesiones terminadas de los programas de Gustavo
+  // (Gustavo, Gustavo en Paro y Gustavo 4 días) y su «última vez» por
+  // ejercicio, para el reporte semanal. Nada de Karla, nada de dietas,
+  // nada de peso corporal y nada de la sesión en curso. El móvil sigue
+  // siendo la fuente: todo se guarda al instante en local como siempre y
+  // la subida va detrás con retardo; sin red queda pendiente.
+  // El código lo genera la app al activar (Gus no inventa ni recuerda
+  // ninguna clave), vive en SYNC_KEY y el servidor solo guarda su hash.
+  function idsRutinasGustavo(programas) {
+    const ids = [];
+    for (const pr of programas || []) {
+      if (pr.id === "karla") continue;
+      for (const id of pr.routineIds || []) ids.push(id);
+    }
+    return ids;
+  }
+  function construirDatosSincronizacion(storeData, programas, rutinas) {
+    const idsRutinas = new Set(idsRutinasGustavo(programas));
+    const idsEjercicios = new Set();
+    for (const r of rutinas || []) {
+      if (!idsRutinas.has(r.id)) continue;
+      for (const ex of r.exercises || []) idsEjercicios.add(ex.id);
+    }
+    // Solo sesiones con rutina de Gustavo: el cardio genérico no lleva
+    // rutina y no se puede atribuir, así que no se sube.
+    const history = (storeData.history || [])
+      .filter((h) => h && idsRutinas.has(h.routineId))
+      .map((h) => JSON.parse(JSON.stringify(h)));
+    const lastByExercise = {};
+    for (const [exId, ultimo] of Object.entries(storeData.lastByExercise || {})) {
+      if (idsEjercicios.has(exId)) {
+        lastByExercise[exId] = JSON.parse(JSON.stringify(ultimo));
+      }
+    }
+    return { version: 1, history, lastByExercise };
+  }
+  function aplicarDescargaGustavo(storeData, datos, programas, rutinas) {
+    const idsRutinas = new Set(idsRutinasGustavo(programas));
+    const idsEjercicios = new Set();
+    for (const r of rutinas || []) {
+      if (!idsRutinas.has(r.id)) continue;
+      for (const ex of r.exercises || []) idsEjercicios.add(ex.id);
+    }
+    const descargadas = (datos.history || [])
+      .filter((h) => h && idsRutinas.has(h.routineId))
+      .map((h) => JSON.parse(JSON.stringify(h)));
+    // Lo que no es de Gustavo (Karla, cardio genérico) se queda tal cual.
+    const locales = (storeData.history || [])
+      .filter((h) => h && !idsRutinas.has(h.routineId))
+      .map((h) => JSON.parse(JSON.stringify(h)));
+    const history = [...descargadas, ...locales]
+      .sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt))
+      .slice(0, 500);
+    const lastByExercise = { ...(storeData.lastByExercise || {}) };
+    for (const exId of idsEjercicios) delete lastByExercise[exId];
+    for (const [exId, ultimo] of Object.entries(datos.lastByExercise || {})) {
+      if (idsEjercicios.has(exId)) {
+        lastByExercise[exId] = JSON.parse(JSON.stringify(ultimo));
+      }
+    }
+    return { history, lastByExercise };
+  }
+  function huellaDatosSincronizacion(datos) {
+    return JSON.stringify({
+      history: datos.history,
+      lastByExercise: datos.lastByExercise,
+    });
+  }
+
+  let syncState = null; // { codigo, ultimaSubidaEn, huellaSubida, pendiente, ultimoError, entorno }
+  let syncTimer = null;
+  let syncSubiendo = false;
+  let syncFirmaVista = null;
+  let syncCodigoVisible = false;
+
+  function loadSyncState() {
+    if (syncState) return syncState;
+    syncState = {
+      codigo: null,
+      ultimaSubidaEn: null,
+      huellaSubida: null,
+      pendiente: false,
+      ultimoError: null,
+      entorno: null,
+    };
+    try {
+      const raw = localStorage.getItem(SYNC_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          syncState = { ...syncState, ...parsed };
+        }
+      }
+    } catch (e) {
+      console.warn("No se pudo cargar el estado de sincronización", e);
+    }
+    return syncState;
+  }
+
+  function saveSyncState() {
+    try {
+      localStorage.setItem(SYNC_KEY, JSON.stringify(syncState));
+      return true;
+    } catch (e) {
+      console.warn("No se pudo guardar el estado de sincronización", e);
+      return false;
+    }
+  }
+
+  function generarCodigoSync() {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    let binario = "";
+    for (const b of bytes) binario += String.fromCharCode(b);
+    const base64url = btoa(binario)
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    return "gf1_" + base64url;
+  }
+
+  // Firma barata para no recalcular la huella en cada guardado de serie:
+  // el historial solo cambia al terminar, deshacer, registrar cardio o
+  // restaurar una copia, y todo eso mueve esta firma.
+  function firmaBarataSync() {
+    const primera = store.history && store.history[0];
+    return [
+      store.history ? store.history.length : 0,
+      primera ? primera.id : "",
+      Object.keys(store.lastByExercise || {}).length,
+    ].join("|");
+  }
+
+  function programarSubidaSync() {
+    const estado = loadSyncState();
+    if (!estado.codigo || !routines.length) return;
+    const firma = firmaBarataSync();
+    if (firma === syncFirmaVista && !estado.pendiente) return;
+    syncFirmaVista = firma;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      subirSincronizacion(false);
+    }, 4000);
+  }
+
+  async function peticionSync(metodo, cuerpo) {
+    const estado = loadSyncState();
+    const controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeout = controller
+      ? setTimeout(() => controller.abort(), 15000)
+      : null;
+    try {
+      const respuesta = await fetch(SYNC_URL, {
+        method: metodo,
+        headers: {
+          Authorization: "Bearer " + estado.codigo,
+          ...(cuerpo ? { "Content-Type": "application/json" } : {}),
+        },
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+        signal: controller ? controller.signal : undefined,
+      });
+      let datos = null;
+      try {
+        datos = await respuesta.json();
+      } catch (e) {}
+      return { status: respuesta.status, datos };
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  }
+
+  async function subirSincronizacion(manual) {
+    const estado = loadSyncState();
+    if (!estado.codigo || syncSubiendo || !routines.length) return false;
+    const datos = construirDatosSincronizacion(store, PROGRAMS, routines);
+    const huella = huellaDatosSincronizacion(datos);
+    if (!manual && huella === estado.huellaSubida && !estado.pendiente) {
+      return true;
+    }
+    syncSubiendo = true;
+    try {
+      const { status, datos: respuesta } = await peticionSync("POST", {
+        ...datos,
+        actualizadoEn: new Date().toISOString(),
+      });
+      if (status === 200 && respuesta && respuesta.ok) {
+        estado.ultimaSubidaEn = respuesta.recibidoEn || new Date().toISOString();
+        estado.huellaSubida = huella;
+        estado.pendiente = false;
+        estado.ultimoError = null;
+        estado.entorno = respuesta.entorno || estado.entorno;
+        saveSyncState();
+        if (manual) toast("Entrenamiento sincronizado ✓");
+        return true;
+      }
+      estado.pendiente = true;
+      estado.ultimoError =
+        status === 401
+          ? "codigo-rechazado"
+          : status === 503
+            ? "no-configurada"
+            : "servidor";
+      saveSyncState();
+      if (manual) {
+        toast(
+          status === 401
+            ? "El servidor rechaza este código. Pega el código correcto o avisa a Federico."
+            : "No se pudo sincronizar ahora; queda pendiente.",
+          { error: true }
+        );
+      }
+      return false;
+    } catch (e) {
+      // Sin red: queda pendiente y se reintenta al abrir o al volver la red.
+      estado.pendiente = true;
+      estado.ultimoError = "sin-red";
+      saveSyncState();
+      if (manual) {
+        toast("Sin conexión: la subida queda pendiente.", { error: true });
+      }
+      return false;
+    } finally {
+      syncSubiendo = false;
+      updateSyncCard();
+    }
+  }
+
+  async function descargarSincronizacion() {
+    const estado = loadSyncState();
+    if (!estado.codigo) return;
+    let respuesta;
+    try {
+      respuesta = await peticionSync("GET");
+    } catch (e) {
+      toast("Sin conexión: no se pudo descargar.", { error: true });
+      return;
+    }
+    const datos = respuesta.datos && respuesta.datos.datos;
+    if (respuesta.status !== 200 || !datos || !Array.isArray(datos.history)) {
+      toast(
+        respuesta.status === 404
+          ? "Aún no hay datos en el servidor. Sube primero desde tu móvil."
+          : "No se pudo descargar la sincronización.",
+        { error: true }
+      );
+      return;
+    }
+    // Sanear como una copia importada antes de tocar nada.
+    const idsGustavo = new Set(idsRutinasGustavo(PROGRAMS));
+    const sesiones = [];
+    for (const h of datos.history.slice(0, 500)) {
+      const limpia = sanitizeHistoryEntry(h, false, { issues: 0 });
+      if (limpia && idsGustavo.has(limpia.routineId)) sesiones.push(limpia);
+    }
+    const ultimos = sanitizeLastByExercise(datos.lastByExercise || {}, false, {
+      issues: 0,
+    }) || {};
+    const actuales = store.history.filter((h) => idsGustavo.has(h.routineId)).length;
+    const fecha = datos.recibidoEn || datos.actualizadoEn;
+    const confirmado = confirm(
+      `¿Descargar tu entrenamiento del servidor?\n\n` +
+        `En el servidor: ${sesiones.length} sesiones de Gustavo` +
+        (fecha ? ` (última subida: ${fmtDateShort(fecha)})` : "") +
+        `\nEn este móvil: ${actuales} sesiones de Gustavo\n\n` +
+        "Se sustituyen solo las sesiones de Gustavo. Lo de Karla, las " +
+        "dietas, el peso corporal y el entreno en curso no se tocan."
+    );
+    if (!confirmado) return;
+    const aplicado = aplicarDescargaGustavo(
+      store,
+      { history: sesiones, lastByExercise: ultimos },
+      PROGRAMS,
+      routines
+    );
+    const prevHistory = store.history;
+    const prevLast = store.lastByExercise;
+    store.history = aplicado.history;
+    store.lastByExercise = aplicado.lastByExercise;
+    // Lo descargado ya está en el servidor: no volver a subirlo.
+    estado.huellaSubida = huellaDatosSincronizacion(
+      construirDatosSincronizacion(store, PROGRAMS, routines)
+    );
+    estado.pendiente = false;
+    estado.ultimoError = null;
+    estado.ultimaSubidaEn = fecha || estado.ultimaSubidaEn;
+    if (!saveStore()) {
+      store.history = prevHistory;
+      store.lastByExercise = prevLast;
+      toast("No se pudo guardar lo descargado; se quedan tus datos.", {
+        error: true,
+      });
+      return;
+    }
+    saveSyncState();
+    syncFirmaVista = firmaBarataSync();
+    toast("Entrenamiento de Gustavo descargado ✓");
+    render();
+  }
+
+  function syncEstadoTexto(estado) {
+    if (!estado.codigo) {
+      return "Sin activar. Al activarla, tu entrenamiento de Gustavo se " +
+        "sube solo para el reporte semanal. Nada de Karla ni de dietas.";
+    }
+    if (estado.ultimoError === "codigo-rechazado") {
+      return "⚠️ El servidor rechaza el código de este móvil. Pega el " +
+        "código correcto abajo o avisa a Federico.";
+    }
+    if (estado.pendiente) {
+      return "⏳ Subida pendiente" +
+        (estado.ultimoError === "sin-red" ? " (sin conexión)" : "") +
+        ". Se reintenta sola al abrir la app.";
+    }
+    if (estado.ultimaSubidaEn) {
+      const d = new Date(estado.ultimaSubidaEn);
+      const hora = d.toLocaleTimeString("es-ES", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      return `✅ Última subida: ${fmtDateShort(estado.ultimaSubidaEn)} a las ${hora}.` +
+        (estado.entorno === "preview"
+          ? " Ojo: esto es la vista previa; al publicar tendrás que " +
+            "activarla otra vez en la app normal y pasarme ese código."
+          : "");
+    }
+    return "Activada. Aún no se ha subido nada.";
+  }
+
+  function syncCardHtml() {
+    const estado = loadSyncState();
+    const activada = !!estado.codigo;
+    const mostrarPegar =
+      !activada || estado.ultimoError === "codigo-rechazado";
+    return `
+      <h3 style="font-size:1rem;font-weight:700;margin-bottom:4px">Sincronización</h3>
+      <p class="text-muted" style="font-size:0.8rem;margin-bottom:12px">${escapeHtml(syncEstadoTexto(estado))}</p>
+      <div class="backup-actions">
+        ${activada
+          ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-subir">☁️ Subir ahora</button>
+             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-descargar">⬇️ Descargar del servidor</button>
+             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-ver-codigo">${syncCodigoVisible ? "🙈 Ocultar código" : "🔑 Ver código"}</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-activar">Activar sincronización</button>`}
+      </div>
+      ${activada && syncCodigoVisible
+        ? `<div style="margin-top:12px">
+             <input type="text" readonly id="sync-codigo-valor" class="sync-code-input"
+               value="${escapeHtml(estado.codigo)}" aria-label="Código de sincronización" />
+             <div class="backup-actions" style="margin-top:8px">
+               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-copiar">📋 Copiar código</button>
+             </div>
+             <p class="text-muted" style="font-size:0.78rem;margin-top:8px">
+               Pásame este código solo por el formulario seguro que te abra.
+               Con él leo tu entrenamiento para el reporte; no lo compartas
+               con nadie más.
+             </p>
+           </div>`
+        : ""}
+      ${mostrarPegar
+        ? `<div style="margin-top:12px">
+             <input type="text" id="sync-codigo-existente" class="sync-code-input"
+               placeholder="¿Ya tienes un código de otro móvil? Pégalo aquí"
+               autocomplete="off" autocapitalize="none" spellcheck="false"
+               aria-label="Código de sincronización existente" />
+             <div class="backup-actions" style="margin-top:8px">
+               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-usar-codigo">Usar este código</button>
+             </div>
+           </div>`
+        : ""}
+    `;
+  }
+
+  function updateSyncCard() {
+    const card = document.querySelector("#sync-card");
+    if (!card) return;
+    card.innerHTML = syncCardHtml();
+    bindSyncButtons(card);
+  }
+
+  function bindSyncButtons(root) {
+    const btnActivar = $("#btn-sync-activar", root);
+    if (btnActivar) {
+      btnActivar.onclick = async () => {
+        const estado = loadSyncState();
+        if (!estado.codigo) {
+          estado.codigo = generarCodigoSync();
+          estado.pendiente = true;
+          // Guardar el código antes de subir: si la subida falla, el
+          // código no se pierde y la pendiente se reintenta con el mismo.
+          if (!saveSyncState()) {
+            estado.codigo = null;
+            toast("No se pudo guardar el código en el móvil.", { error: true });
+            return;
+          }
+        }
+        updateSyncCard();
+        await subirSincronizacion(true);
+      };
+    }
+    const btnSubir = $("#btn-sync-subir", root);
+    if (btnSubir) btnSubir.onclick = () => subirSincronizacion(true);
+    const btnDescargar = $("#btn-sync-descargar", root);
+    if (btnDescargar) btnDescargar.onclick = () => descargarSincronizacion();
+    const btnVer = $("#btn-sync-ver-codigo", root);
+    if (btnVer) {
+      btnVer.onclick = () => {
+        syncCodigoVisible = !syncCodigoVisible;
+        updateSyncCard();
+      };
+    }
+    const btnCopiar = $("#btn-sync-copiar", root);
+    if (btnCopiar) {
+      btnCopiar.onclick = async () => {
+        const input = $("#sync-codigo-valor", root);
+        const codigo = loadSyncState().codigo || "";
+        try {
+          await navigator.clipboard.writeText(codigo);
+          toast("Código copiado ✓");
+        } catch (e) {
+          if (input) {
+            input.focus();
+            input.select();
+          }
+          toast("Copia el código seleccionado");
+        }
+      };
+    }
+    const btnUsar = $("#btn-sync-usar-codigo", root);
+    if (btnUsar) {
+      btnUsar.onclick = async () => {
+        const input = $("#sync-codigo-existente", root);
+        const codigo = input ? input.value.trim() : "";
+        if (!/^[A-Za-z0-9_-]{32,128}$/.test(codigo)) {
+          toast("Ese código no tiene la forma esperada.", { error: true });
+          return;
+        }
+        const estado = loadSyncState();
+        estado.codigo = codigo;
+        estado.huellaSubida = null;
+        estado.pendiente = true;
+        estado.ultimoError = null;
+        if (!saveSyncState()) {
+          toast("No se pudo guardar el código en el móvil.", { error: true });
+          return;
+        }
+        syncCodigoVisible = false;
+        updateSyncCard();
+        await subirSincronizacion(true);
+      };
+    }
+  }
+
+  // Al abrir: si quedó una subida pendiente o el historial cambió desde
+  // la última subida, reintentar. Y al volver la red, igual.
+  function initSync() {
+    const estado = loadSyncState();
+    syncFirmaVista = firmaBarataSync();
+    window.addEventListener("online", () => {
+      if (loadSyncState().pendiente) subirSincronizacion(false);
+    });
+    if (!estado.codigo) return;
+    const huella = huellaDatosSincronizacion(
+      construirDatosSincronizacion(store, PROGRAMS, routines)
+    );
+    if (estado.pendiente || huella !== estado.huellaSubida) {
+      setTimeout(() => subirSincronizacion(false), 1500);
+    }
+  }
+
   function buildHistoryCSV(history) {
     const headers = [
       "Fecha",
@@ -2569,6 +3044,11 @@
         store.activeSession.lastSeenAt = new Date().toISOString();
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      // El guardado local manda: la subida automática va detrás, con
+      // retardo, y un fallo suyo nunca rompe el guardado en el móvil.
+      try {
+        programarSubidaSync();
+      } catch (e) {}
       return true;
     } catch (e) {
       console.warn("No se pudo guardar", e);
@@ -3991,6 +4471,7 @@
 
   // ——— Hoy ———
   function renderHoy(main) {
+    syncCodigoVisible = false; // el código no queda a la vista al volver a Hoy
     setTopbar("Hoy", saludo());
     const lastWorkout = store.history[0] || null;
     const active = store.activeSession;
@@ -4158,6 +4639,9 @@
           corporal. Restaurar pide confirmación antes de sustituir tus datos.
         </p>
       </section>
+      <section class="card backup-card" id="sync-card" style="margin-top:12px" aria-label="Sincronización">
+        ${syncCardHtml()}
+      </section>
     `;
 
     const resume = $("#cta-resume");
@@ -4216,6 +4700,7 @@
       render();
     };
     bindBackupButtons(main);
+    bindSyncButtons(main);
     const bwInput = $("#hoy-bw-input", main);
     const bwSave = $("#hoy-bw-save", main);
     if (bwInput && bwSave) {
@@ -7031,6 +7516,7 @@
     }
 
     seedLastTimes();
+    initSync();
 
     $$(".tab").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));

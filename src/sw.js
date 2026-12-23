@@ -2,7 +2,7 @@
    Network-first con timeout para código y datos: actualización inmediata
    si hay red, copia en caché si la red tarda, falla o devuelve error.
    Iconos e imágenes: cache-first y sin precargar (se guardan al pedirlos). */
-const CACHE_NAME = "gus-fitness-v27";
+const CACHE_NAME = "gus-fitness-v28";
 const NETWORK_TIMEOUT_MS = 2000;
 // Solo lo imprescindible para arrancar sin conexión. alimentos.json no se
 // precarga: la app lo pide en segundo plano y queda en caché al llegar.
@@ -60,6 +60,9 @@ self.addEventListener("fetch", (event) => {
 
   // Only handle same-origin GET requests
   if (event.request.method !== "GET" || url.origin !== location.origin) return;
+
+  // La sincronización nunca se cachea: siempre red, respuesta fresca.
+  if (url.pathname.startsWith("/api/")) return;
 
   const isCode =
     url.pathname === "/" ||
