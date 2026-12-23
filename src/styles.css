@@ -2398,6 +2398,17 @@ body { overflow: hidden; }
   flex-wrap: wrap;
   gap: 8px;
 }
+.sync-code-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+}
 
 
 
