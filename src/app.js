@@ -1293,42 +1293,105 @@
     `;
   }
   
+  // Solapamiento según la Pirámide: el trabajo indirecto cuenta media
+  // serie para el grupo secundario (empuje -> hombro/tríceps, tirón ->
+  // bíceps, sentadilla/prensa -> glúteo/isquios, bisagra -> core).
+  function secondaryMuscles(ex, primary) {
+    const name = ((ex && ex.name) || "").toLowerCase();
+    if (primary === "Pecho" && /press|fondos/.test(name)) return ["Hombros", "Tríceps"];
+    if (primary === "Espalda" && /jal[oó]n|dominada|remo|pull/.test(name)) return ["Bíceps"];
+    if (primary === "Hombros" && /press/.test(name)) return ["Tríceps"];
+    if (primary === "Cuádriceps" && /sentadilla|prensa|b[uú]lgara|zancada|hack|pendulum/.test(name)) return ["Isquios / Glúteo"];
+    if (primary === "Isquios / Glúteo" && /peso muerto|rumano|hip thrust|buenos/.test(name)) return ["Core / Abdomen"];
+    return [];
+  }
+
   function getWeeklyMuscleVolume(history, routList, now = new Date()) {
-    // Semana lunes 00:00 -> lunes siguiente 00:00 (fin exclusivo): un
-    // entreno del lunes por la mañana cuenta en su semana.
     const monday = startOfWeekMonday(now);
     const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
     const sunday = new Date(nextMonday.getTime() - 1);
-  
-    const volume = {
-      Pecho: 0,
-      Espalda: 0,
-      Cuádriceps: 0,
-      "Isquios / Glúteo": 0,
-      Hombros: 0,
-      Bíceps: 0,
-      Tríceps: 0,
-      "Core / Abdomen": 0,
-      Gemelos: 0,
-    };
-  
+    const muscles = ["Pecho","Espalda","Cuádriceps","Isquios / Glúteo","Hombros","Bíceps","Tríceps","Core / Abdomen","Gemelos"];
+    const volume = {}; const freqDays = {}; const frequency = {};
+    for (const m of muscles) { volume[m] = 0; freqDays[m] = new Set(); }
+    const rir = { total: 0, near: 0, mid: 0, far: 0, missing: 0, sum: 0 };
     if (history && history.length > 0) {
       for (const h of history) {
         if (h.isCardio) continue;
         const finished = new Date(h.finishedAt);
         if (!(finished >= monday && finished < nextMonday)) continue;
+        const dayKey = localDateKey(finished);
         for (const ex of h.exercises || []) {
           const rawMuscle = ex.muscle || findExerciseMuscle(ex.exerciseId);
           const muscle = normalizeMuscle(rawMuscle);
           if (!muscle || volume[muscle] === undefined) continue;
-          const effSets = (ex.sets || []).filter((s) => s.type !== "warmup").length;
-          volume[muscle] += effSets;
+          const work = (ex.sets || []).filter((st) => st.type !== "warmup");
+          if (!work.length) continue;
+          volume[muscle] += work.length;
+          freqDays[muscle].add(dayKey);
+          for (const sec of secondaryMuscles(ex, muscle)) volume[sec] += work.length * 0.5;
+          for (const st of work) {
+            if (st.rir == null) { rir.missing += 1; continue; }
+            const rr = clampRir(st.rir); rir.total += 1; rir.sum += rr;
+            if (rr <= 1) rir.near += 1; else if (rr <= 3) rir.mid += 1; else rir.far += 1;
+          }
         }
       }
     }
-    return { monday, sunday, volume };
+    for (const m of muscles) { volume[m] = Math.round(volume[m] * 10) / 10; frequency[m] = freqDays[m].size; }
+    rir.avg = rir.total ? Math.round((rir.sum / rir.total) * 10) / 10 : null;
+    rir.nearPct = rir.total ? Math.round((rir.near / rir.total) * 100) : null;
+    return { monday, sunday, volume, frequency, rir };
   }
-  
+
+  // Pirámide: adherencia (nivel 1) y fatiga/descarga. Todo derivado del
+  // historial ya guardado: no añade datos nuevos que haya que copiar.
+  function getPyramidStats(history, plannedPerWeek, now = new Date()) {
+    const sessions = (history || []).filter((h) => h && !h.isCardio && h.finishedAt)
+      .map((h) => ({ h, date: new Date(h.finishedAt) }))
+      .filter((x) => Number.isFinite(x.date.getTime()))
+      .sort((a, b) => a.date - b.date);
+    const monday = startOfWeekMonday(now);
+    const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+    const doneThisWeek = sessions.filter((x) => x.date >= monday && x.date < nextMonday).length;
+    const planned = plannedPerWeek > 0 ? plannedPerWeek : 5;
+    const threshold = Math.max(1, Math.ceil(planned * 0.8));
+    let streak = 0;
+    for (let w = 0; w < 52; w++) {
+      const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * w);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      const n = sessions.filter((x) => x.date >= start && x.date < end).length;
+      if (n >= threshold) streak += 1;
+      else if (w === 0) continue; // semana en curso: aún puede completarse
+      else break;
+    }
+    // Fatiga: ejercicios con 3+ sesiones cuyo mejor 1RM estimado de la
+    // última cae >5 % frente a la media de las dos anteriores.
+    const byEx = {};
+    for (const { h, date } of sessions) {
+      for (const ex of h.exercises || []) {
+        let best = 0;
+        for (const st of ex.sets || []) {
+          if (st.type === "warmup" || st.type === "drop") continue;
+          const est = calc1RM(Number(st.weight) || 0, Number(st.reps) || 0);
+          if (est > best) best = est;
+        }
+        if (best > 0) (byEx[ex.exerciseId] = byEx[ex.exerciseId] || []).push({ date, best });
+      }
+    }
+    let declining = 0; let tracked = 0;
+    for (const list of Object.values(byEx)) {
+      if (list.length < 3) continue;
+      tracked += 1;
+      const last = list[list.length - 1].best;
+      const prevAvg = (list[list.length - 2].best + list[list.length - 3].best) / 2;
+      if (prevAvg > 0 && last < prevAvg * 0.95) declining += 1;
+    }
+    return {
+      doneThisWeek, planned, streak, declining, tracked,
+      suggestDeload: declining >= 3,
+    };
+  }
+
   // ¿Arranca el descanso tras completar esta serie? No tras la última
   // serie del ejercicio, no antes de una descendente (se baja peso sin
   // descanso) y no en mitad de una superserie (tras el primer ejercicio
@@ -4516,21 +4579,28 @@
 
     // Weekly muscle volume widget
     const weeklyVol = getWeeklyMuscleVolume(store.history, routines);
+    const lastRoutineId = lastWorkout && lastWorkout.routineId;
+    const lastProgram = typeof PROGRAMS !== "undefined" ? PROGRAMS.find((pr) => pr.routineIds.includes(lastRoutineId)) : null;
+    const plannedPerWeek = lastProgram ? (lastProgram.weeks ? 4 : lastProgram.routineIds.filter((id) => !/cardio/.test(id)).length) : 5;
+    const pyramid = getPyramidStats(store.history, plannedPerWeek);
     const muscleList = ["Pecho", "Espalda", "Cuádriceps", "Isquios / Glúteo", "Hombros", "Bíceps", "Tríceps", "Core / Abdomen", "Gemelos"];
     const volumeBarsHtml = muscleList
       .map((m) => {
         const sets = weeklyVol.volume[m] || 0;
-        const target = 16;
+        const freq = (weeklyVol.frequency && weeklyVol.frequency[m]) || 0;
+        const target = 20;
         const pct = Math.min(100, Math.round((sets / target) * 100));
         let fillCls = "fill-low";
-        if (sets >= 8 && sets <= 16) fillCls = "fill-opt";
-        else if (sets > 16) fillCls = "fill-high";
+        if (sets >= 10 && sets <= 20) fillCls = "fill-opt";
+        else if (sets > 20) fillCls = "fill-high";
+        const zone = sets < 10 ? "bajo" : sets <= 20 ? "en zona" : "alto";
+        const freqWarn = sets > 0 && freq < 2 ? " · ⚠️ frecuencia &lt;2" : "";
 
         return `
           <div class="vol-bar-item">
             <div class="vol-bar-labels">
               <span class="vol-muscle-name">${escapeHtml(m)}</span>
-              <span class="vol-set-count"><strong>${sets}</strong> / ${target} series</span>
+              <span class="vol-set-count"><strong>${sets}</strong> series · ${zone} · ${freq} día${freq === 1 ? "" : "s"}${freqWarn}</span>
             </div>
             <div class="vol-bar-track">
               <div class="vol-bar-fill ${fillCls}" style="width: ${pct}%"></div>
@@ -4570,7 +4640,14 @@
         </div>
       </div>
 
-      <p class="section-label">Volumen semanal por músculo</p>
+      <p class="section-label">Pirámide de entrenamiento</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line"><strong>Adherencia:</strong> ${pyramid.doneThisWeek}/${pyramid.planned} sesiones esta semana · racha ${pyramid.streak} semana${pyramid.streak === 1 ? "" : "s"}</p>
+        <p class="pyramid-line"><strong>RIR:</strong> ${weeklyVol.rir.total ? `media ${weeklyVol.rir.avg} · ${weeklyVol.rir.nearPct}% de series cerca del fallo (RIR 0-1) · ${weeklyVol.rir.missing} sin registrar` : "sin RIR registrado esta semana; apúntalo por serie para ver el esfuerzo real"}</p>
+        ${pyramid.suggestDeload ? `<p class="pyramid-line pyramid-warn">⚠️ <strong>Fatiga:</strong> el rendimiento cae en ${pyramid.declining} ejercicios. Según la Pirámide, toca semana de descarga (mitad de volumen, carga parecida), no más volumen.</p>` : `<p class="pyramid-line"><strong>Fatiga:</strong> sin caída sostenida del rendimiento${pyramid.tracked ? ` en ${pyramid.tracked} ejercicios seguidos` : ""}.</p>`}
+        <p class="pyramid-line text-muted">Progresión: toca el nombre de un ejercicio en Entreno para ver su gráfica de cargas. Tu regla de dos semanas sigue mandando para subir peso.</p>
+      </div>
+      <p class="section-label" style="margin-top:16px">Volumen semanal por músculo</p>
       <div class="weekly-volume-card">
         <div class="weekly-volume-header">
           <div class="weekly-volume-title">Series efectivas realizadas</div>
@@ -4580,9 +4657,9 @@
           ${volumeBarsHtml}
         </div>
         <div class="volume-legend">
-          <span class="legend-item"><span class="legend-dot dot-low"></span> 1–7 Mantenimiento</span>
-          <span class="legend-item"><span class="legend-dot dot-opt"></span> 8–16 Óptimo</span>
-          <span class="legend-item"><span class="legend-dot dot-high"></span> 17+ Máximo</span>
+          <span class="legend-item"><span class="legend-dot dot-low"></span> &lt;10 Bajo</span>
+          <span class="legend-item"><span class="legend-dot dot-opt"></span> 10–20 Zona Pirámide</span>
+          <span class="legend-item"><span class="legend-dot dot-high"></span> &gt;20 Alto</span>
         </div>
       </div>
 

@@ -2510,3 +2510,12 @@ body { overflow: hidden; }
   border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 12px;
 }
 .dieta-guardada-acciones { display: flex; gap: 8px; padding: 0 16px 14px; }
+
+/* Pirámide de entrenamiento (2026-12-31) */
+.pyramid-card { display: flex; flex-direction: column; gap: 8px; }
+.pyramid-line { margin: 0; font-size: 0.85rem; line-height: 1.45; color: #e4e4e7; }
+.pyramid-line strong { color: #fff; }
+.pyramid-warn { color: #fde68a; }
+@media (prefers-reduced-motion: reduce) {
+  .vol-bar-fill { transition: none; }
+}
