@@ -1723,6 +1723,7 @@ body { overflow: hidden; }
   margin: 0;
 }
 .gus-modal-close {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -1735,6 +1736,23 @@ body { overflow: hidden; }
   justify-content: center;
   cursor: pointer;
   transition: all 0.15s;
+}
+/* Zona táctil de 44px sin cambiar el aspecto (diagnóstico 2026-12-31) */
+.gus-modal-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.hevy-set-badge {
+  position: relative;
+}
+.hevy-set-badge::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+}
+.set-type-opt {
+  min-height: 44px;
 }
 .gus-modal-close:active {
   background: #3f3f46;

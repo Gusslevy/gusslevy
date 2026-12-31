@@ -4464,9 +4464,6 @@
       default:
         renderHoy(main);
     }
-    // Bind topbar action buttons if any
-    const finishBtn = $("#btn-finish-session");
-    if (finishBtn) finishBtn.onclick = () => requestFinishSession();
   }
 
   // ——— Hoy ———
