@@ -39,7 +39,7 @@ const fns = [
   "repsTopForSet", "weightUpExcluded", "qualifyingWeights",
   "getWeightUpNotice", "initialWeightForExercise", "buildInitialExerciseData",
   "bestHistoric1RM", "checkSetPR", "recalculateExercisePRs",
-  "getWeeklyMuscleVolume", "isSupersetFirst", "shouldStartRest",
+  "secondaryMuscles", "getWeeklyMuscleVolume", "getPyramidStats", "isSupersetFirst", "shouldStartRest",
   "sanityCheckSet", "sessionDurationMs", "resumeSessionClock",
   "substituteExerciseInSession", "roundWeight", "suggestWeight",
 ];

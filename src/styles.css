@@ -1723,6 +1723,7 @@ body { overflow: hidden; }
   margin: 0;
 }
 .gus-modal-close {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -1735,6 +1736,23 @@ body { overflow: hidden; }
   justify-content: center;
   cursor: pointer;
   transition: all 0.15s;
+}
+/* Zona táctil de 44px sin cambiar el aspecto (diagnóstico 2026-12-31) */
+.gus-modal-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.hevy-set-badge {
+  position: relative;
+}
+.hevy-set-badge::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+}
+.set-type-opt {
+  min-height: 44px;
 }
 .gus-modal-close:active {
   background: #3f3f46;
@@ -2492,3 +2510,42 @@ body { overflow: hidden; }
   border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 12px;
 }
 .dieta-guardada-acciones { display: flex; gap: 8px; padding: 0 16px 14px; }
+
+/* Pirámide de entrenamiento (2026-12-31) */
+.pyramid-card { display: flex; flex-direction: column; gap: 8px; }
+.pyramid-line { margin: 0; font-size: 0.85rem; line-height: 1.45; color: #e4e4e7; }
+.pyramid-line strong { color: #fff; }
+.pyramid-warn { color: #fde68a; }
+@media (prefers-reduced-motion: reduce) {
+  .vol-bar-fill { transition: none; }
+}
+.coach-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.coach-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #a1a1aa; }
+.coach-select { min-height: 44px; min-width: 64px; border-radius: 10px; padding: 0 10px; }
+.coach-ex { flex: 1 1 180px; }
+.coach-btn { min-height: 44px; }
+.coach-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.coach-check { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 0.85rem; }
+.coach-check input { width: 22px; height: 22px; }
+.coach-ref-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.coach-ref-row span { flex: 1; font-size: 0.85rem; }
+.coach-ref { width: 72px; min-height: 44px; border-radius: 10px; padding: 0 10px; }
+.coach-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.85rem; }
+.coach-session-banner { margin: 10px 16px 0; padding: 10px 12px; border-radius: 12px; background: #1c1c1f; font-size: 0.85rem; line-height: 1.45; }
+.comp-timer { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; min-height: 44px; display: inline-flex; align-items: center; }
+
+/* Registro rápido 0-3 (2026-12-31): un toque por dato, toques de 44px */
+.q03-row { display: inline-flex; gap: 6px; }
+.q03-btn { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid #2c2c2e; background: #1c1c1e; color: #fff; font-family: inherit; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+.q03-btn:active { background: #2c2c2e; }
+.q03-btn.is-on { background: #007aff; border-color: #007aff; color: #fff; }
+.coach-q03 { display: flex; flex-direction: column; gap: 4px; }
+.coach-q03-label { font-size: 0.78rem; color: #a1a1aa; }
+.btn-hevy-pain-toggle { min-height: 44px; }
+.btn-hevy-pain-toggle.is-pain { border-color: #ff9f0a; color: #ff9f0a; }
+.hevy-pain-panel { margin: 6px 0 10px; background: #1c1c1e; border: 1px solid #2c2c2e; border-radius: 12px; padding: 10px 12px; }
+.hevy-q03-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+.hevy-q03-label { font-size: 0.85rem; font-weight: 600; }
+.hevy-pain-hint { margin: 6px 0 0; font-size: 0.75rem; color: #a1a1aa; }
+.summary-signals { margin-top: 12px; padding: 12px; }
+.summary-signals-title { margin: 0 0 6px; font-weight: 700; font-size: 0.9rem; }

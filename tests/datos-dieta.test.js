@@ -16,15 +16,16 @@ const names = [
   "escapeHtml","clampRir","isPlainObject","saneBump","saneNum","saneStr","saneBool",
   "saneDateTime","saneDayKey","saneSafeId","saneUid","saneEntries","saneUnknownKeys",
   "sanitizeSet","sanitizeSets","sanitizeHistoryExercise","sanitizeHistoryEntry",
-  "sanitizeLastByExercise","sanitizeExerciseList","sanitizeActiveSession","sanitizeStore",
+  "sanitizeLastByExercise","sanitizeExerciseList","sanitizeActiveSession","sanitizeStore","defaultCompetition","defaultCoach","sanitizeCompetition","sanitizeCoach",
   "sanitizeBodyWeights","sanitizeDietPrefs","sanitizeRestSecsByEx","sanitizeDietaComidas",
   "sanitizeMiDieta","validateBackup","csvCell","dietaParseCantidad","dietaCantidadMax","dietaComidasBase","dietaPerfilBase","dietaUid",
 ];
 const consts = (src.match(/  const (?:DATA|DIETA)_[A-Z_]+ = [^;\n]+;/g) || []).join("\n");
+const coachMuscles = (src.match(/  const COACH_MUSCLES = \[[^\]]*\];/)?.[0] || "") + (src.match(/  const COMP_CHECKLIST = \[[^\]]*\];/)?.[0] || "");
 const bloques = src.match(/  const DIETA_BLOQUES = \[[\s\S]*?\];/)?.[0] || "";
 const perfiles = src.match(/  const DIETA_PERFILES = \[[\s\S]*?\];/)?.[0] || "";
 const F = new Function(
-  consts + bloques + perfiles + names.map(extractFn).join("\n") +
+  consts + coachMuscles + bloques + perfiles + names.map(extractFn).join("\n") +
   "; return {" + names.join(",") + "};"
 )();
 let ok = 0;
