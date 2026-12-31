@@ -2532,3 +2532,4 @@ body { overflow: hidden; }
 .coach-ref { width: 72px; min-height: 44px; border-radius: 10px; padding: 0 10px; }
 .coach-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.85rem; }
 .coach-session-banner { margin: 10px 16px 0; padding: 10px 12px; border-radius: 12px; background: #1c1c1f; font-size: 0.85rem; line-height: 1.45; }
+.comp-timer { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; min-height: 44px; display: inline-flex; align-items: center; }

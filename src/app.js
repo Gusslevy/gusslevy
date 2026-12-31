@@ -540,15 +540,75 @@
   // propios de Gustavo en el dispositivo; van en la copia v3 dentro de
   // store. La sincronización sigue llevando solo historial/última vez.
   const COACH_MUSCLES = ["Pecho","Espalda","Cuádriceps","Isquios / Glúteo","Hombros","Bíceps","Tríceps","Core / Abdomen","Gemelos"];
+  function defaultCompetition() {
+    return { targetDate: null, photos: [], poseSessions: [], measures: [], checklist: {} };
+  }
   function defaultCoach() {
     return { refs: {}, priorities: [], mesoStart: null, mesoWeeks: 5,
-      signals: {}, readiness: {}, pain: {}, jointFatigue: {} };
+      signals: {}, readiness: {}, pain: {}, jointFatigue: {},
+      competition: defaultCompetition() };
+  }
+  const COMP_CHECKLIST = ["inscripcion","tinte","banador","poses","viaje","comida"];
+  function sanitizeCompetition(raw, strict, st) {
+    const out = defaultCompetition();
+    if (raw == null) return out;
+    if (!isPlainObject(raw)) { if (strict) return null; saneBump(st); return out; }
+    saneUnknownKeys(raw, ["targetDate","photos","poseSessions","measures","checklist"], st);
+    out.targetDate = raw.targetDate ? saneDayKey(raw.targetDate, st) : null;
+    if (Array.isArray(raw.photos)) {
+      for (const ph of raw.photos.slice(-200)) {
+        if (!isPlainObject(ph)) { saneBump(st); continue; }
+        const date = saneDayKey(ph.date, st);
+        if (!date) { saneBump(st); continue; }
+        out.photos.push({ date, ref: saneStr(ph.ref, 200, st), note: saneStr(ph.note, 200, st) });
+      }
+    } else if (raw.photos != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.poseSessions)) {
+      for (const ps of raw.poseSessions.slice(-400)) {
+        if (!isPlainObject(ps)) { saneBump(st); continue; }
+        const date = saneDayKey(ps.date, st);
+        const minutes = saneNum(ps.minutes, 0, 600, 1, st);
+        if (!date || minutes == null) { saneBump(st); continue; }
+        out.poseSessions.push({ date, minutes, note: saneStr(ps.note, 200, st) });
+      }
+    } else if (raw.poseSessions != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.measures)) {
+      for (const m of raw.measures.slice(-400)) {
+        if (!isPlainObject(m)) { saneBump(st); continue; }
+        const date = saneDayKey(m.date, st);
+        if (!date) { saneBump(st); continue; }
+        out.measures.push({ date,
+          waist: saneNum(m.waist, 0, 300, 1, st), arm: saneNum(m.arm, 0, 150, 1, st),
+          chest: saneNum(m.chest, 0, 300, 1, st), thigh: saneNum(m.thigh, 0, 200, 1, st) });
+      }
+    } else if (raw.measures != null) { if (strict) return null; saneBump(st); }
+    if (isPlainObject(raw.checklist)) {
+      for (const k of COMP_CHECKLIST) if (raw.checklist[k] === true) out.checklist[k] = true;
+    } else if (raw.checklist != null) { if (strict) return null; saneBump(st); }
+    return out;
+  }
+  // Fases orientativas hacia atrás desde la fecha objetivo. Solo
+  // organización y calendario: sin dieta, fármacos ni protocolos.
+  function competitionPhase(targetDate, now = new Date()) {
+    if (!targetDate) return { set: false, weeksLeft: null, phase: "Sin fecha objetivo" };
+    const target = parseLocalDate(targetDate);
+    const today = parseLocalDate(localDateKey(now));
+    const days = Math.round((target - today) / (24 * 3600 * 1000));
+    const weeksLeft = Math.ceil(days / 7);
+    let phase;
+    if (days < 0) phase = "Fecha pasada: pon otra cuando la tengas";
+    else if (days === 0) phase = "¡Hoy es el día! Solo organización y calma";
+    else if (weeksLeft <= 1) phase = "Semana final: solo organización (lista de abajo)";
+    else if (weeksLeft <= 4) phase = "Puesta a punto orientativa";
+    else if (weeksLeft <= 16) phase = "Definición orientativa";
+    else phase = "Volumen / construcción";
+    return { set: true, days, weeksLeft, phase };
   }
   function sanitizeCoach(raw, strict, st) {
     const out = defaultCoach();
     if (raw == null) return out;
     if (!isPlainObject(raw)) { if (strict) return null; saneBump(st); return out; }
-    saneUnknownKeys(raw, ["refs","priorities","mesoStart","mesoWeeks","signals","readiness","pain","jointFatigue"], st);
+    saneUnknownKeys(raw, ["refs","priorities","mesoStart","mesoWeeks","signals","readiness","pain","jointFatigue","competition"], st);
     if (isPlainObject(raw.refs)) {
       for (const m of COACH_MUSCLES) {
         const r = raw.refs[m];
@@ -587,6 +647,9 @@
         };
       }
     }
+    const comp = sanitizeCompetition(raw.competition, strict, st);
+    if (!comp && strict) return null;
+    out.competition = comp || defaultCompetition();
     return out;
   }
   // Semana del mesociclo (1..mesoWeeks; la última es descarga) y objetivo
@@ -4774,6 +4837,151 @@
         ${bwAdvice ? `<p class="pyramid-line pyramid-warn">⚖️ ${escapeHtml(bwAdvice)}</p>` : ""}
       </div>`;
   }
+
+  // Modo competición (2026-12-31): sobrio y seguro. Sin fecha inventada,
+  // sin dieta/fármacos/protocolos; fotos solo referencia en el dispositivo.
+  let poseTimer = { startedAt: null, elapsed: 0, interval: null };
+  function poseElapsedSecs() {
+    return poseTimer.elapsed + (poseTimer.startedAt ? Math.floor((Date.now() - poseTimer.startedAt) / 1000) : 0);
+  }
+  function competitionCardHtml() {
+    const coach = store.coach || defaultCoach();
+    const comp = coach.competition || defaultCompetition();
+    const ph = competitionPhase(comp.targetDate);
+    const lastPhoto = comp.photos[comp.photos.length - 1];
+    const lastPose = comp.poseSessions[comp.poseSessions.length - 1];
+    const poseWeek = comp.poseSessions.filter((x) => {
+      const d = parseLocalDate(x.date); return d >= startOfWeekMonday(new Date());
+    }).reduce((a, x) => a + (x.minutes || 0), 0);
+    const lastM = comp.measures[comp.measures.length - 1];
+    const prevM = comp.measures[comp.measures.length - 2];
+    const trend = (k, label) => {
+      if (!lastM || lastM[k] == null) return "";
+      const diff = prevM && prevM[k] != null ? ` (${lastM[k] - prevM[k] >= 0 ? "+" : ""}${(lastM[k] - prevM[k]).toFixed(1)} cm)` : "";
+      return `${label} ${lastM[k]} cm${diff}`;
+    };
+    const measuresLine = lastM ? [trend("waist","Cintura"), trend("arm","Brazo"), trend("chest","Pecho"), trend("thigh","Muslo")].filter(Boolean).join(" · ") : "Sin medidas aún.";
+    const bwSorted = [...(bodyWeights || [])].sort((a,b) => a.date.localeCompare(b.date));
+    const bwLastC = bwSorted[bwSorted.length - 1];
+    const bwPrevC = bwSorted[bwSorted.length - 4];
+    const bwLine = bwLastC ? `Peso ${fmtBwWeight(bwLastC.weight)} kg${bwPrevC ? ` (${bwLastC.weight - bwPrevC.weight >= 0 ? "+" : ""}${(bwLastC.weight - bwPrevC.weight).toFixed(1)} kg en los últimos registros)` : ""}` : "Sin peso corporal registrado.";
+    const checks = [["inscripcion","Inscripción"],["tinte","Tinte"],["banador","Bañador"],["poses","Poses practicadas"],["viaje","Viaje y alojamiento"],["comida","Comida preparada"]]
+      .map(([k,label]) => `<label class="coach-check"><input type="checkbox" class="comp-check" value="${k}" ${comp.checklist[k] ? "checked" : ""} /> ${label}</label>`).join("");
+    const secs = poseElapsedSecs();
+    const mmss = `${String(Math.floor(secs/60)).padStart(2,"0")}:${String(secs%60).padStart(2,"0")}`;
+    return `
+      <p class="section-label" style="margin-top:16px">🏆 Modo competición</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line">${comp.targetDate
+          ? `<strong>Objetivo:</strong> ${escapeHtml(comp.targetDate)} · faltan ${ph.days} días (${ph.weeksLeft} semana${ph.weeksLeft === 1 ? "" : "s"}) · <strong>${escapeHtml(ph.phase)}</strong>`
+          : "<strong>Sin fecha por ahora.</strong> Cuando tengas campeonato, pon la fecha y te calculo semanas y fases hacia atrás."}</p>
+        <div class="coach-row">
+          <label class="coach-field"><span>Fecha objetivo</span>
+            <input type="date" id="comp-date" class="coach-select" value="${comp.targetDate || ""}" aria-label="Fecha objetivo de competición" /></label>
+          ${comp.targetDate ? `<button type="button" class="btn btn-ghost btn-sm coach-btn" id="comp-date-clear">Quitar fecha</button>` : ""}
+        </div>
+        <p class="pyramid-line text-muted">Fases orientativas de calendario: más de 16 semanas volumen, 5-16 definición, 2-4 puesta a punto, última semana solo organización. Sin dieta ni protocolos: eso lo marca tu entrenador.</p>
+        <p class="pyramid-line"><strong>Peso y medidas:</strong> ${escapeHtml(bwLine)}<br/>${escapeHtml(measuresLine)}</p>
+        <div class="coach-row">
+          ${[["waist","Cintura cm"],["arm","Brazo cm"],["chest","Pecho cm"],["thigh","Muslo cm"]].map(([k,label]) =>
+            `<label class="coach-field"><span>${label}</span><input type="number" inputmode="decimal" min="0" step="0.1" class="coach-ref comp-measure" data-k="${k}" value="${lastM && lastM.date === localDateKey() && lastM[k] != null ? lastM[k] : ""}" aria-label="${label}" /></label>`).join("")}
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="comp-measure-save">Guardar medidas de hoy</button>
+        </div>
+        <p class="pyramid-line"><strong>Fotos de progreso:</strong> ${comp.photos.length} registrada${comp.photos.length === 1 ? "" : "s"}${lastPhoto ? ` · última ${escapeHtml(lastPhoto.date)}${lastPhoto.ref ? ` (${escapeHtml(lastPhoto.ref)})` : ""}` : ""}. Solo se guarda la referencia y la fecha en tu móvil; la foto no se sube a ningún servidor.</p>
+        <div class="coach-row">
+          <label class="btn btn-ghost btn-sm coach-btn" style="display:inline-flex;align-items:center;cursor:pointer">📸 Registrar foto de hoy
+            <input type="file" id="comp-photo" accept="image/*" style="display:none" /></label>
+        </div>
+        <p class="pyramid-line"><strong>Poses:</strong> ${comp.poseSessions.length} sesiones · ${poseWeek} min esta semana${lastPose ? ` · última ${escapeHtml(lastPose.date)} (${lastPose.minutes} min)` : ""}</p>
+        <div class="coach-row">
+          <span class="comp-timer" id="comp-pose-timer" aria-label="Temporizador de poses">${mmss}</span>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="comp-pose-toggle">${poseTimer.startedAt ? "Pausar" : "Practicar poses"}</button>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="comp-pose-save">Guardar sesión</button>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="comp-pose-reset">Reiniciar</button>
+        </div>
+        <details class="coach-details"><summary>Lista organizativa de la semana final</summary>
+          <div class="coach-checks">${checks}</div>
+          <p class="pyramid-line text-muted">Solo organización. Nada de protocolos de última semana.</p>
+        </details>
+        <p class="pyramid-line pyramid-warn">⚠️ Competir en serio necesita entrenador presencial que te vea y revisión médica. Esta tarjeta solo mide y organiza.</p>
+      </div>`;
+  }
+  function bindCompetitionButtons(main) {
+    const comp = () => {
+      store.coach = store.coach || defaultCoach();
+      store.coach.competition = store.coach.competition || defaultCompetition();
+      return store.coach.competition;
+    };
+    const save = () => { if (saveStore()) render(); };
+    const dateEl = $("#comp-date", main);
+    if (dateEl) dateEl.onchange = () => { comp().targetDate = dateEl.value || null; save(); };
+    const clear = $("#comp-date-clear", main);
+    if (clear) clear.onclick = () => { comp().targetDate = null; save(); };
+    const photo = $("#comp-photo", main);
+    if (photo) photo.onchange = () => {
+      const f = photo.files && photo.files[0];
+      comp().photos.push({ date: localDateKey(), ref: f ? f.name : "", note: "" });
+      toast("Foto registrada (solo referencia, sin subirla)");
+      save();
+    };
+    const measureSave = $("#comp-measure-save", main);
+    if (measureSave) measureSave.onclick = () => {
+      const today = localDateKey();
+      const entry = { date: today, waist: null, arm: null, chest: null, thigh: null };
+      let any = false;
+      $$(".comp-measure", main).forEach((input) => {
+        const v = parseWeight(input.value);
+        if (v != null && v > 0) { entry[input.dataset.k] = Math.round(v * 10) / 10; any = true; }
+      });
+      if (!any) { toast("Pon al menos una medida"); return; }
+      const list = comp().measures.filter((m) => m.date !== today);
+      list.push(entry);
+      comp().measures = list.sort((a,b) => a.date.localeCompare(b.date));
+      toast("Medidas guardadas ✓");
+      save();
+    };
+    $$(".comp-check", main).forEach((cb) => {
+      cb.onchange = () => {
+        if (cb.checked) comp().checklist[cb.value] = true;
+        else delete comp().checklist[cb.value];
+        saveStore();
+      };
+    });
+    const tick = () => {
+      const el = $("#comp-pose-timer", main);
+      if (!el) { clearInterval(poseTimer.interval); poseTimer.interval = null; return; }
+      const secs = poseElapsedSecs();
+      el.textContent = `${String(Math.floor(secs/60)).padStart(2,"0")}:${String(secs%60).padStart(2,"0")}`;
+    };
+    const toggle = $("#comp-pose-toggle", main);
+    if (toggle) toggle.onclick = () => {
+      if (poseTimer.startedAt) {
+        poseTimer.elapsed = poseElapsedSecs();
+        poseTimer.startedAt = null;
+        clearInterval(poseTimer.interval); poseTimer.interval = null;
+      } else {
+        poseTimer.startedAt = Date.now();
+        poseTimer.interval = setInterval(tick, 500);
+      }
+      render();
+    };
+    if (poseTimer.startedAt && !poseTimer.interval) poseTimer.interval = setInterval(tick, 500);
+    const poseSave = $("#comp-pose-save", main);
+    if (poseSave) poseSave.onclick = () => {
+      const secs = poseElapsedSecs();
+      if (secs < 30) { toast("Practica al menos 30 segundos"); return; }
+      comp().poseSessions.push({ date: localDateKey(), minutes: Math.round(secs / 6) / 10, note: "" });
+      poseTimer = { startedAt: null, elapsed: 0, interval: null };
+      toast("Sesión de poses guardada ✓");
+      save();
+    };
+    const poseReset = $("#comp-pose-reset", main);
+    if (poseReset) poseReset.onclick = () => {
+      if (poseTimer.interval) clearInterval(poseTimer.interval);
+      poseTimer = { startedAt: null, elapsed: 0, interval: null };
+      render();
+    };
+  }
   function bindCoachButtons(main) {
     const coach = () => (store.coach = store.coach || defaultCoach());
     const save = () => { if (saveStore()) render(); };
@@ -4955,6 +5163,7 @@
         <p class="pyramid-line text-muted">Progresión: toca el nombre de un ejercicio en Entreno para ver su gráfica de cargas. Tu regla de dos semanas sigue mandando para subir peso.</p>
       </div>
       ${coachCardHtml(weeklyVol, pyramid)}
+      ${competitionCardHtml()}
       <p class="section-label" style="margin-top:16px">Volumen semanal por músculo</p>
       <div class="weekly-volume-card">
         <div class="weekly-volume-header">
@@ -5083,6 +5292,7 @@
     };
     bindBackupButtons(main);
     bindCoachButtons(main);
+    bindCompetitionButtons(main);
     bindSyncButtons(main);
     const bwInput = $("#hoy-bw-input", main);
     const bwSave = $("#hoy-bw-save", main);

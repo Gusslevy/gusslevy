@@ -20,11 +20,11 @@ function extractConst(name) {
   return src.slice(start, src.indexOf(";", start) + 1);
 }
 const fns = ["clampRir","localDateKey","parseLocalDate","startOfWeekMonday","calc1RM",
-  "normalizeMuscle","findExerciseMuscle","defaultCoach","sanitizeCoach","coachMeso",
+  "normalizeMuscle","findExerciseMuscle","defaultCompetition","defaultCoach","sanitizeCompetition","sanitizeCoach","coachMeso",
   "coachTargetSets","coachReadinessAdvice","coachSignalsAdvice","coachPainAdvice",
   "coachRotationWarnings","coachBwAdvice","isPlainObject","saneBump","saneUnknownKeys",
   "saneEntries","saneNum","saneStr","saneDayKey"];
-const consts = ["COACH_MUSCLES"];
+const consts = ["COACH_MUSCLES","COMP_CHECKLIST"];
 const code = [...consts.map(extractConst), ...fns.map(extractFn),
   `;({ ${[...consts, ...fns].join(", ")} });`].join("\n");
 const F = vm.runInContext(code, vm.createContext({ console, routines: [] }));
