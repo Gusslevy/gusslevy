@@ -4759,12 +4759,13 @@
     const meso = coachMeso(coach);
     const sig = coach.signals[today] || {};
     const ready = coach.readiness[today] || {};
-    const sel03 = (id, label, val) => `
-      <label class="coach-field"><span>${label}</span>
-        <select id="${id}" class="coach-select" aria-label="${label}">
-          <option value="" ${val == null ? "selected" : ""}>—</option>
-          ${[0,1,2,3].map((n) => `<option value="${n}" ${val === n ? "selected" : ""}>${n}</option>`).join("")}
-        </select></label>`;
+    // Un toque por dato: botones 0-3, sin desplegables. Tocar el valor
+    // ya marcado lo borra. Todo opcional, nada bloquea entrenar.
+    const sel03 = (key, field, label, val) => `
+      <div class="coach-q03"><span class="coach-q03-label">${label}</span>
+        <div class="q03-row" role="group" aria-label="${label} 0 a 3">
+          ${[0,1,2,3].map((n) => `<button type="button" class="q03-btn coach-q03-btn ${val === n ? "is-on" : ""}" data-key="${key}" data-field="${field}" data-val="${n}" aria-pressed="${val === n}">${n}</button>`).join("")}
+        </div></div>`;
     const mesoLine = meso.active
       ? `Semana ${meso.week} de ${meso.weeks}${meso.deload ? " · descarga programada (mitad de volumen)" : " · rampa hacia tu techo"}`
       : meso.finished ? "Mesociclo terminado: empieza otro cuando quieras." : "Sin mesociclo activo.";
@@ -4784,15 +4785,6 @@
         <input type="number" inputmode="numeric" min="0" max="40" class="coach-ref" data-muscle="${escapeHtml(m)}" data-k="min" value="${r.min != null ? r.min : ""}" placeholder="mín" aria-label="Mínimo ${escapeHtml(m)}" />
         <input type="number" inputmode="numeric" min="0" max="40" class="coach-ref" data-muscle="${escapeHtml(m)}" data-k="max" value="${r.max != null ? r.max : ""}" placeholder="techo" aria-label="Techo ${escapeHtml(m)}" /></div>`;
     }).join("");
-    const exOptions = [];
-    const seenEx = new Set();
-    for (const h of store.history || []) for (const ex of h.exercises || []) {
-      if (!seenEx.has(ex.exerciseId)) { seenEx.add(ex.exerciseId); exOptions.push(ex); }
-    }
-    const exSelect = (id) => `<select id="${id}" class="coach-select coach-ex" aria-label="Ejercicio">
-      <option value="">Elige ejercicio…</option>
-      ${exOptions.slice(0, 60).map((ex) => `<option value="${escapeHtml(ex.exerciseId)}" data-name="${escapeHtml(ex.name)}">${escapeHtml(ex.name)}</option>`).join("")}
-    </select>`;
     const painLines = Object.entries(coach.pain).filter(([, v]) => v.level > 0).map(([exId, v]) =>
       `<p class="pyramid-line pyramid-warn">🤕 ${escapeHtml(v.name || exId)}: dolor ${v.level}/3${v.since ? ` desde ${escapeHtml(v.since)}` : ""}. ${escapeHtml(coachPainAdvice(v) || "")}</p>`).join("");
     const jointLines = Object.entries(coach.jointFatigue).filter(([, v]) => v.level >= 2).map(([exId, v]) =>
@@ -4821,17 +4813,14 @@
           ${refInputs}
           <p class="pyramid-line text-muted">Sin rellenar se usa la zona Pirámide 10-20. Se guarda en tu móvil y en la copia.</p>
         </details>
-        <p class="pyramid-line"><strong>Preparación de hoy</strong> (10 segundos, 0-3):</p>
-        <div class="coach-row">${sel03("coach-ready-sleep", "Sueño", ready.sleep)}${sel03("coach-ready-energy", "Energía", ready.energy)}${sel03("coach-ready-pain", "Dolor articular", ready.jointPain)}</div>
+        <p class="pyramid-line"><strong>Preparación de hoy</strong> (opcional, un toque por dato):</p>
+        <div class="coach-row">${sel03("readiness", "sleep", "Sueño", ready.sleep)}${sel03("readiness", "energy", "Energía", ready.energy)}${sel03("readiness", "jointPain", "Dolor articular", ready.jointPain)}</div>
         ${readyAdvice ? `<p class="pyramid-line">${escapeHtml(readyAdvice)}</p>` : ""}
-        <p class="pyramid-line"><strong>Señales al terminar</strong> (0-3):</p>
-        <div class="coach-row">${sel03("coach-sig-soreness", "Agujetas", sig.soreness)}${sel03("coach-sig-pump", "Congestión", sig.pump)}${sel03("coach-sig-performance", "Rendimiento", sig.performance)}</div>
+        <p class="pyramid-line"><strong>Señales al terminar</strong> (opcional; también salen al terminar el entreno):</p>
+        <div class="coach-row">${sel03("signals", "soreness", "Agujetas", sig.soreness)}${sel03("signals", "pump", "Congestión", sig.pump)}${sel03("signals", "performance", "Rendimiento", sig.performance)}</div>
         ${sigAdvice ? `<p class="pyramid-line">${escapeHtml(sigAdvice)}</p>` : ""}
-        <p class="pyramid-line"><strong>Dolor por ejercicio</strong> (0-3):</p>
-        <div class="coach-row">${exSelect("coach-pain-ex")}${sel03("coach-pain-level", "Dolor", null)}</div>
+        <p class="pyramid-line"><strong>Dolor y fatiga articular</strong> se registran en la rutina, en la tarjeta de cada ejercicio: botón «🤕 Dolor» y un toque al nivel. Aquí solo ves el resumen.</p>
         ${painLines}
-        <p class="pyramid-line"><strong>Retorno por ejercicio</strong> · fatiga articular (0-3):</p>
-        <div class="coach-row">${exSelect("coach-joint-ex")}${sel03("coach-joint-level", "Fatiga", null)}</div>
         ${jointLines}
         ${rotationLines}
         ${bwAdvice ? `<p class="pyramid-line pyramid-warn">⚖️ ${escapeHtml(bwAdvice)}</p>` : ""}
@@ -5010,39 +4999,16 @@
         saveStore();
       };
     });
-    const bindDay = (ids, key, fields) => {
-      ids.forEach((id, i) => {
-        const el = $("#" + id, main);
-        if (!el) return;
-        el.onchange = () => {
-          const today = localDateKey();
-          const entry = coach()[key][today] || {};
-          entry[fields[i]] = el.value === "" ? null : Number(el.value);
-          coach()[key][today] = entry;
-          save();
-        };
-      });
-    };
-    bindDay(["coach-ready-sleep","coach-ready-energy","coach-ready-pain"], "readiness", ["sleep","energy","jointPain"]);
-    bindDay(["coach-sig-soreness","coach-sig-pump","coach-sig-performance"], "signals", ["soreness","pump","performance"]);
-    const bindExLevel = (exId, levelId, key) => {
-      const exEl = $("#" + exId, main);
-      const lvEl = $("#" + levelId, main);
-      if (!exEl || !lvEl) return;
-      lvEl.onchange = () => {
-        if (!exEl.value) { toast("Elige primero el ejercicio"); return; }
-        const opt = exEl.options[exEl.selectedIndex];
-        const prev = coach()[key][exEl.value] || {};
-        coach()[key][exEl.value] = {
-          level: lvEl.value === "" ? null : Number(lvEl.value),
-          name: (opt && opt.dataset.name) || exEl.value,
-          since: prev.since || localDateKey(),
-        };
+    $$(".coach-q03-btn", main).forEach((btn) => {
+      btn.onclick = () => {
+        const today = localDateKey();
+        const entry = coach()[btn.dataset.key][today] || {};
+        const val = Number(btn.dataset.val);
+        entry[btn.dataset.field] = entry[btn.dataset.field] === val ? null : val;
+        coach()[btn.dataset.key][today] = entry;
         save();
       };
-    };
-    bindExLevel("coach-pain-ex", "coach-pain-level", "pain");
-    bindExLevel("coach-joint-ex", "coach-joint-level", "jointFatigue");
+    });
   }
 
   function renderHoy(main) {
@@ -6134,6 +6100,8 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                 <span>Nota</span>
               </button>
+              ${(() => { const pv = store.coach && store.coach.pain[ex.id]; const lv = pv && pv.level > 0 ? pv.level : null;
+                return `<button type="button" class="hevy-pill btn-hevy-pain-toggle ${lv ? "is-pain" : ""}" data-ex="${escapeHtml(ex.id)}" aria-label="Registrar dolor en ${escapeHtml(ex.name)}"><span>🤕 Dolor${lv ? ` ${lv}/3` : ""}</span></button>`; })()}
               ${overloadHtml}
             </div>
 
@@ -6146,6 +6114,17 @@
                 <button type="button" class="hevy-rest-preset" data-ex="${escapeHtml(ex.id)}" data-secs="180">3m</button>
                 <button type="button" class="hevy-rest-preset" data-ex="${escapeHtml(ex.id)}" data-secs="240">4m</button>
               </div>
+            </div>
+
+            <div class="hevy-pain-panel hidden" id="hevy-pain-panel-${escapeHtml(ex.id)}">
+              ${[["pain", "Dolor"], ["jointFatigue", "Fatiga articular"]].map(([kind, label]) => {
+                const cur = store.coach && store.coach[kind][ex.id] ? store.coach[kind][ex.id].level : null;
+                return `<div class="hevy-q03-row"><span class="hevy-q03-label">${label}</span>
+                  <div class="q03-row" role="group" aria-label="${label} en ${escapeHtml(ex.name)}, 0 a 3">
+                    ${[0,1,2,3].map((n) => `<button type="button" class="q03-btn hevy-q03-btn ${cur === n ? "is-on" : ""}" data-kind="${kind}" data-ex="${escapeHtml(ex.id)}" data-name="${escapeHtml(ex.name)}" data-val="${n}" aria-pressed="${cur === n}">${n}</button>`).join("")}
+                  </div></div>`;
+              }).join("")}
+              <p class="hevy-pain-hint">Un toque y guardado. 0 = sin dolor. Opcional, no bloquea nada.</p>
             </div>
 
             <div class="hevy-notes-wrap ${data.notes ? "" : "hidden"}" id="hevy-notes-wrap-${escapeHtml(ex.id)}">
@@ -6221,7 +6200,7 @@
           </div>
         </div>
 
-        ${(() => { const r = (store.coach && store.coach.readiness[localDateKey()]) || {}; const a = coachReadinessAdvice(r); return a ? `<div class="coach-session-banner">${escapeHtml(a)} <span class="text-muted">(preparación de hoy, en Hoy)</span></div>` : `<div class="coach-session-banner text-muted">Preparación de hoy sin registrar: sueño, energía y dolor en la tarjeta Entrenador de Hoy (10 segundos).</div>`; })()}
+        ${(() => { const r = (store.coach && store.coach.readiness[localDateKey()]) || {}; const a = coachReadinessAdvice(r); return a ? `<div class="coach-session-banner">${escapeHtml(a)} <span class="text-muted">(preparación de hoy, en Hoy)</span></div>` : `<div class="coach-session-banner text-muted">Preparación de hoy sin registrar (opcional): sueño, energía y dolor en Hoy, un toque por dato.</div>`; })()}
         <nav class="hevy-chips-nav" aria-label="Navegación de ejercicios">
           <div class="hevy-chips-row">
             ${chipsHtml}
@@ -6350,6 +6329,47 @@
             toast(`Peso fijado a ${chosenWeight} kg`);
           }
         });
+      };
+    });
+
+    // Dolor / fatiga articular en la propia rutina: botón en la tarjeta
+    // y un toque al nivel (0-3). Se guarda solo, sin formularios.
+    $$(".btn-hevy-pain-toggle", main).forEach((btn) => {
+      btn.onclick = () => {
+        const panel = document.getElementById(`hevy-pain-panel-${btn.dataset.ex}`);
+        if (panel) panel.classList.toggle("hidden");
+      };
+    });
+    $$(".hevy-q03-btn", main).forEach((btn) => {
+      btn.onclick = () => {
+        store.coach = store.coach || defaultCoach();
+        const kind = btn.dataset.kind;
+        const exId = btn.dataset.ex;
+        const val = Number(btn.dataset.val);
+        const prev = store.coach[kind][exId] || {};
+        if (val === 0) delete store.coach[kind][exId];
+        else store.coach[kind][exId] = {
+          level: val,
+          name: btn.dataset.name || exId,
+          since: prev.level > 0 && prev.since ? prev.since : localDateKey(),
+        };
+        if (!saveStore()) return;
+        const panel = document.getElementById(`hevy-pain-panel-${exId}`);
+        if (panel) panel.querySelectorAll(`.hevy-q03-btn[data-kind="${kind}"]`).forEach((b) => {
+          const on = Number(b.dataset.val) === val;
+          b.classList.toggle("is-on", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+        if (kind === "pain") {
+          const toggle = main.querySelector(`.btn-hevy-pain-toggle[data-ex="${exId}"]`);
+          if (toggle) {
+            toggle.classList.toggle("is-pain", val > 0);
+            toggle.innerHTML = `<span>🤕 Dolor${val > 0 ? ` ${val}/3` : ""}</span>`;
+          }
+          toast(val > 0 ? `Dolor ${val}/3 guardado ✓` : "Sin dolor ✓");
+        } else {
+          toast(`Fatiga articular ${val}/3 guardada ✓`);
+        }
       };
     });
 
@@ -6657,6 +6677,17 @@
           </div>
 
           ${prHtml}
+
+          <div class="summary-signals card">
+            <p class="summary-signals-title">Señales de hoy <span class="text-muted">(opcional, un toque por dato)</span></p>
+            ${[["soreness","Agujetas"],["pump","Congestión"],["performance","Rendimiento"]].map(([field, label]) => {
+              const cur = store.coach && store.coach.signals[localDateKey()] ? store.coach.signals[localDateKey()][field] : null;
+              return `<div class="hevy-q03-row"><span class="hevy-q03-label">${label}</span>
+                <div class="q03-row" role="group" aria-label="${label} 0 a 3">
+                  ${[0,1,2,3].map((n) => `<button type="button" class="q03-btn summary-q03-btn ${cur === n ? "is-on" : ""}" data-field="${field}" data-val="${n}" aria-pressed="${cur === n}">${n}</button>`).join("")}
+                </div></div>`;
+            }).join("")}
+          </div>
         </div>
 
         <footer class="live-footer summary-footer">
@@ -6672,6 +6703,22 @@
     };
     const done = () => finishSession();
 
+    $$(".summary-q03-btn", main).forEach((btn) => {
+      btn.onclick = () => {
+        store.coach = store.coach || defaultCoach();
+        const today = localDateKey();
+        const entry = store.coach.signals[today] || {};
+        const val = Number(btn.dataset.val);
+        entry[btn.dataset.field] = entry[btn.dataset.field] === val ? null : val;
+        store.coach.signals[today] = entry;
+        if (!saveStore()) return;
+        main.querySelectorAll(`.summary-q03-btn[data-field="${btn.dataset.field}"]`).forEach((b) => {
+          const on = entry[btn.dataset.field] === Number(b.dataset.val);
+          b.classList.toggle("is-on", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+      };
+    });
     const back = $("#btn-summary-back");
     if (back) back.onclick = goBack;
     const listo = $("#btn-summary-done");
