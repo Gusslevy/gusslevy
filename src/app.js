@@ -535,9 +535,161 @@
     }
     return out;
   }
+
+  // Entrenador (Israetel + aportación de Federico, 2026-12-31): datos
+  // propios de Gustavo en el dispositivo; van en la copia v3 dentro de
+  // store. La sincronización sigue llevando solo historial/última vez.
+  const COACH_MUSCLES = ["Pecho","Espalda","Cuádriceps","Isquios / Glúteo","Hombros","Bíceps","Tríceps","Core / Abdomen","Gemelos"];
+  function defaultCoach() {
+    return { refs: {}, priorities: [], mesoStart: null, mesoWeeks: 5,
+      signals: {}, readiness: {}, pain: {}, jointFatigue: {} };
+  }
+  function sanitizeCoach(raw, strict, st) {
+    const out = defaultCoach();
+    if (raw == null) return out;
+    if (!isPlainObject(raw)) { if (strict) return null; saneBump(st); return out; }
+    saneUnknownKeys(raw, ["refs","priorities","mesoStart","mesoWeeks","signals","readiness","pain","jointFatigue"], st);
+    if (isPlainObject(raw.refs)) {
+      for (const m of COACH_MUSCLES) {
+        const r = raw.refs[m];
+        if (!isPlainObject(r)) continue;
+        const min = saneNum(r.min, 0, 40, 0, st);
+        const max = saneNum(r.max, 0, 40, 0, st);
+        if (min != null || max != null) out.refs[m] = { min, max };
+      }
+    } else if (raw.refs != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.priorities)) {
+      out.priorities = raw.priorities.filter((m) => COACH_MUSCLES.includes(m)).slice(0, 2);
+    } else if (raw.priorities != null) { if (strict) return null; saneBump(st); }
+    out.mesoStart = raw.mesoStart ? saneDayKey(raw.mesoStart, st) : null;
+    const mw = saneNum(raw.mesoWeeks, 3, 8, 0, st);
+    if (mw != null) out.mesoWeeks = mw;
+    for (const key of ["signals", "readiness"]) {
+      if (raw[key] == null) continue;
+      if (!isPlainObject(raw[key])) { if (strict) return null; saneBump(st); continue; }
+      for (const [day, v] of saneEntries(raw[key], 400, st)) {
+        if (!saneDayKey(day, st) || !isPlainObject(v)) { saneBump(st); continue; }
+        const fields = key === "signals" ? ["soreness","pump","performance"] : ["sleep","energy","jointPain"];
+        const entry = {};
+        for (const f of fields) entry[f] = saneNum(v[f], 0, 3, 0, st);
+        out[key][day] = entry;
+      }
+    }
+    for (const key of ["pain", "jointFatigue"]) {
+      if (raw[key] == null) continue;
+      if (!isPlainObject(raw[key])) { if (strict) return null; saneBump(st); continue; }
+      for (const [exId, v] of saneEntries(raw[key], 500, st)) {
+        if (!isPlainObject(v)) { saneBump(st); continue; }
+        out[key][exId] = {
+          level: saneNum(v.level, 0, 3, 0, st),
+          name: saneStr(v.name, 200, st),
+          since: v.since ? saneDayKey(v.since, st) : null,
+        };
+      }
+    }
+    return out;
+  }
+  // Semana del mesociclo (1..mesoWeeks; la última es descarga) y objetivo
+  // de series por grupo: rampa del mínimo personal al techo, descarga a
+  // la mitad. Sin referencias personales usa la zona Pirámide 10-20.
+  function coachMeso(coach, now = new Date()) {
+    const c = coach || defaultCoach();
+    if (!c.mesoStart) return { active: false, week: 0, weeks: c.mesoWeeks || 5, deload: false };
+    const start = parseLocalDate(c.mesoStart);
+    const monday = startOfWeekMonday(now);
+    const startMonday = startOfWeekMonday(start);
+    const diffWeeks = Math.floor((monday - startMonday) / (7 * 24 * 3600 * 1000));
+    const weeks = c.mesoWeeks || 5;
+    const week = diffWeeks + 1;
+    if (week < 1 || week > weeks) return { active: false, week, weeks, deload: false, finished: week > weeks };
+    return { active: true, week, weeks, deload: week === weeks };
+  }
+  function coachTargetSets(coach, muscle, now = new Date()) {
+    const c = coach || defaultCoach();
+    const ref = c.refs[muscle] || {};
+    const min = ref.min != null ? ref.min : 10;
+    const max = ref.max != null ? ref.max : 20;
+    const meso = coachMeso(c, now);
+    if (!meso.active) return { min, max, target: null, meso };
+    if (meso.deload) return { min, max, target: Math.round(min / 2), meso };
+    const rampWeeks = Math.max(1, meso.weeks - 1);
+    const t = rampWeeks === 1 ? 1 : (meso.week - 1) / (rampWeeks - 1);
+    return { min, max, target: Math.round(min + (max - min) * Math.min(1, t)), meso };
+  }
+  function coachReadinessAdvice(r) {
+    if (!r || (r.sleep == null && r.energy == null && r.jointPain == null)) return null;
+    const low = (r.sleep != null && r.sleep <= 1) || (r.energy != null && r.energy <= 1);
+    const pain = r.jointPain != null && r.jointPain >= 2;
+    if (pain) return "Dolor articular alto hoy: baja carga, acorta recorrido o sustituye lo que duela; deja 2-3 RIR.";
+    if (low) return "Sueño/energía bajos hoy: mantén el plan pero deja 1 RIR más de lo habitual y no busques récords.";
+    return "Preparación buena: entrena como estaba previsto.";
+  }
+  function coachSignalsAdvice(sig) {
+    if (!sig || (sig.soreness == null && sig.pump == null && sig.performance == null)) return null;
+    if (sig.soreness >= 3 && sig.performance <= 1) return "Agujetas altas y rendimiento bajo: no añadas series; valora descargar.";
+    if (sig.soreness <= 1 && sig.pump >= 2 && sig.performance >= 2) return "Señales buenas: si el mesociclo lo pide, cabe añadir una serie por grupo prioritario.";
+    return "Señales normales: sigue la rampa prevista.";
+  }
+  function coachPainAdvice(pain, now = new Date()) {
+    if (!pain || !pain.level) return null;
+    let weeks = 0;
+    if (pain.since) weeks = Math.floor((now - parseLocalDate(pain.since)) / (7 * 24 * 3600 * 1000));
+    if (weeks >= 3) return "Dolor que persiste semanas: consulta a un especialista antes de seguir cargando ese ejercicio.";
+    return "Modifica el recorrido, baja la carga o sustitúyelo por una variante similar tolerable (Pirámide).";
+  }
+  // Rotación: ejercicios con 8+ sesiones en 8+ semanas cuyo mejor 1RM
+  // reciente no supera el anterior: candidatos a variante del mismo grupo.
+  function coachRotationWarnings(history, routList, now = new Date()) {
+    const byEx = {};
+    for (const h of history || []) {
+      if (!h || h.isCardio || !h.finishedAt) continue;
+      const date = new Date(h.finishedAt);
+      if (!Number.isFinite(date.getTime())) continue;
+      for (const ex of h.exercises || []) {
+        let best = 0;
+        for (const st of ex.sets || []) {
+          if (st.type === "warmup" || st.type === "drop") continue;
+          const est = calc1RM(Number(st.weight) || 0, Number(st.reps) || 0);
+          if (est > best) best = est;
+        }
+        if (best > 0) (byEx[ex.exerciseId] = byEx[ex.exerciseId] || []).push(
+          { date, best, name: ex.name, muscle: normalizeMuscle(ex.muscle || findExerciseMuscle(ex.exerciseId)) });
+      }
+    }
+    const out = [];
+    for (const [exId, list] of Object.entries(byEx)) {
+      list.sort((a, b) => a.date - b.date);
+      if (list.length < 8) continue;
+      const spanWeeks = (list[list.length - 1].date - list[0].date) / (7 * 24 * 3600 * 1000);
+      if (spanWeeks < 7) continue;
+      const recent = Math.max(...list.slice(-3).map((x) => x.best));
+      const before = Math.max(...list.slice(0, -3).map((x) => x.best));
+      if (recent > before * 1.01) continue;
+      const muscle = list[list.length - 1].muscle;
+      let variant = null;
+      for (const r of routList || []) for (const e of r.exercises || []) {
+        if (e.id !== exId && normalizeMuscle(e.muscle) === muscle) { variant = e.name; break; }
+      }
+      out.push({ exerciseId: exId, name: list[list.length - 1].name, muscle, sessions: list.length, variant });
+    }
+    return out.slice(0, 5);
+  }
+  // Peso corporal a la baja + rendimiento cayendo: revisar comida y
+  // descanso antes de añadir volumen. No toca Comer ni la dieta.
+  function coachBwAdvice(bodyWeights, declining) {
+    if (!bodyWeights || bodyWeights.length < 4 || !(declining >= 2)) return null;
+    const sorted = [...bodyWeights].sort((a, b) => a.date.localeCompare(b.date));
+    const recent = sorted.slice(-3);
+    const before = sorted.slice(-6, -3);
+    if (before.length < 2) return null;
+    const avg = (xs) => xs.reduce((a, x) => a + x.weight, 0) / xs.length;
+    if (avg(before) - avg(recent) < 0.5) return null;
+    return "Peso corporal bajando y rendimiento cayendo: revisa comida y descanso antes de añadir volumen.";
+  }
+
   function sanitizeStore(raw, strict, st) {
     if (!isPlainObject(raw)) return null;
-    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession"], st);
+    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession", "coach"], st);
     if (strict && (!Array.isArray(raw.history) || !isPlainObject(raw.lastByExercise))) {
       return null;
     }
@@ -573,7 +725,9 @@
         saneBump(st);
       }
     }
-    return { lastByExercise, history, activeSession };
+    const coach = sanitizeCoach(raw.coach, strict, st);
+    if (!coach && strict) return null;
+    return { lastByExercise, history, activeSession, coach: coach || defaultCoach() };
   }
   function sanitizeBodyWeights(raw, strict, st) {
     if (!Array.isArray(raw)) return null;
@@ -3042,6 +3196,7 @@
     lastByExercise: {}, // exerciseId -> { weight, reps, rir, date }
     history: [], // completed sessions
     activeSession: null, // in-progress workout (sets: {weight,reps,rir,done})
+    coach: defaultCoach(),
   };
   // Diet UI prefs (separate keys): selected option per slot + food index per grupo
   let dietPrefs = {
@@ -3064,7 +3219,7 @@
 
   // ——— Persistence ———
   function loadStore() {
-    const empty = { lastByExercise: {}, history: [], activeSession: null };
+    const empty = { lastByExercise: {}, history: [], activeSession: null, coach: defaultCoach() };
     let raw = null;
     try {
       raw = localStorage.getItem(STORAGE_KEY);
@@ -4186,6 +4341,7 @@
         lastByExercise: store.lastByExercise,
         history: store.history,
         activeSession: store.activeSession,
+        coach: store.coach,
       })
     );
 
@@ -4530,6 +4686,157 @@
   }
 
   // ——— Hoy ———
+
+  // Tarjeta Entrenador (Israetel + Federico): mesociclo en rampa,
+  // referencias personales, grupo rezagado, señales, preparación, dolor,
+  // retorno por ejercicio, rotación y peso/rendimiento. Todo local.
+  function coachCardHtml(weeklyVol, pyramid) {
+    const coach = store.coach || defaultCoach();
+    const today = localDateKey();
+    const meso = coachMeso(coach);
+    const sig = coach.signals[today] || {};
+    const ready = coach.readiness[today] || {};
+    const sel03 = (id, label, val) => `
+      <label class="coach-field"><span>${label}</span>
+        <select id="${id}" class="coach-select" aria-label="${label}">
+          <option value="" ${val == null ? "selected" : ""}>—</option>
+          ${[0,1,2,3].map((n) => `<option value="${n}" ${val === n ? "selected" : ""}>${n}</option>`).join("")}
+        </select></label>`;
+    const mesoLine = meso.active
+      ? `Semana ${meso.week} de ${meso.weeks}${meso.deload ? " · descarga programada (mitad de volumen)" : " · rampa hacia tu techo"}`
+      : meso.finished ? "Mesociclo terminado: empieza otro cuando quieras." : "Sin mesociclo activo.";
+    const targets = COACH_MUSCLES.map((m) => {
+      const t = coachTargetSets(coach, m);
+      const done = weeklyVol.volume[m] || 0;
+      const prio = coach.priorities.includes(m) ? " ⭐" : "";
+      const warn = t.target != null && done > t.max ? " · ⚠️ sobre tu techo" :
+        done > 0 && done < t.min ? " · bajo tu mínimo" : "";
+      return `<p class="pyramid-line">${escapeHtml(m)}${prio}: <strong>${done}</strong> series${t.target != null ? ` · objetivo ${t.target}` : ""} · tu rango ${t.min}-${t.max}${warn}</p>`;
+    }).join("");
+    const prioChecks = COACH_MUSCLES.map((m) => `
+      <label class="coach-check"><input type="checkbox" class="coach-prio" value="${escapeHtml(m)}" ${coach.priorities.includes(m) ? "checked" : ""} /> ${escapeHtml(m)}</label>`).join("");
+    const refInputs = COACH_MUSCLES.map((m) => {
+      const r = coach.refs[m] || {};
+      return `<div class="coach-ref-row"><span>${escapeHtml(m)}</span>
+        <input type="number" inputmode="numeric" min="0" max="40" class="coach-ref" data-muscle="${escapeHtml(m)}" data-k="min" value="${r.min != null ? r.min : ""}" placeholder="mín" aria-label="Mínimo ${escapeHtml(m)}" />
+        <input type="number" inputmode="numeric" min="0" max="40" class="coach-ref" data-muscle="${escapeHtml(m)}" data-k="max" value="${r.max != null ? r.max : ""}" placeholder="techo" aria-label="Techo ${escapeHtml(m)}" /></div>`;
+    }).join("");
+    const exOptions = [];
+    const seenEx = new Set();
+    for (const h of store.history || []) for (const ex of h.exercises || []) {
+      if (!seenEx.has(ex.exerciseId)) { seenEx.add(ex.exerciseId); exOptions.push(ex); }
+    }
+    const exSelect = (id) => `<select id="${id}" class="coach-select coach-ex" aria-label="Ejercicio">
+      <option value="">Elige ejercicio…</option>
+      ${exOptions.slice(0, 60).map((ex) => `<option value="${escapeHtml(ex.exerciseId)}" data-name="${escapeHtml(ex.name)}">${escapeHtml(ex.name)}</option>`).join("")}
+    </select>`;
+    const painLines = Object.entries(coach.pain).filter(([, v]) => v.level > 0).map(([exId, v]) =>
+      `<p class="pyramid-line pyramid-warn">🤕 ${escapeHtml(v.name || exId)}: dolor ${v.level}/3${v.since ? ` desde ${escapeHtml(v.since)}` : ""}. ${escapeHtml(coachPainAdvice(v) || "")}</p>`).join("");
+    const jointLines = Object.entries(coach.jointFatigue).filter(([, v]) => v.level >= 2).map(([exId, v]) =>
+      `<p class="pyramid-line">🦴 ${escapeHtml(v.name || exId)}: fatiga articular ${v.level}/3, retorno bajo para lo que castiga; valora variante o menos frecuencia.</p>`).join("");
+    const rotation = coachRotationWarnings(store.history, routines);
+    const rotationLines = rotation.map((r) =>
+      `<p class="pyramid-line">🔁 ${escapeHtml(r.name)}: ${r.sessions} sesiones sin mejorar; ${r.variant ? `variante posible del mismo grupo: ${escapeHtml(r.variant)} (sin imponer)` : "valora una variante del mismo grupo"}.</p>`).join("");
+    const bwAdvice = coachBwAdvice(bodyWeights, pyramid.declining);
+    const readyAdvice = coachReadinessAdvice(ready);
+    const sigAdvice = coachSignalsAdvice(sig);
+    return `
+      <p class="section-label" style="margin-top:16px">Entrenador · mesociclo y señales</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line"><strong>Mesociclo en rampa:</strong> ${mesoLine}</p>
+        <div class="coach-row">
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="coach-meso-start">${meso.active ? "Reiniciar mesociclo hoy" : "Empezar mesociclo hoy"}</button>
+          <label class="coach-field"><span>Semanas</span>
+            <select id="coach-meso-weeks" class="coach-select" aria-label="Semanas del mesociclo">
+              ${[4,5,6].map((n) => `<option value="${n}" ${coach.mesoWeeks === n ? "selected" : ""}>${n}</option>`).join("")}
+            </select></label>
+        </div>
+        ${targets}
+        <p class="pyramid-line text-muted">⭐ Grupo rezagado prioritario (máximo 2): se vigila primero en esta tarjeta.</p>
+        <div class="coach-checks">${prioChecks}</div>
+        <details class="coach-details"><summary>Tus referencias personales por grupo (mínimo y techo)</summary>
+          ${refInputs}
+          <p class="pyramid-line text-muted">Sin rellenar se usa la zona Pirámide 10-20. Se guarda en tu móvil y en la copia.</p>
+        </details>
+        <p class="pyramid-line"><strong>Preparación de hoy</strong> (10 segundos, 0-3):</p>
+        <div class="coach-row">${sel03("coach-ready-sleep", "Sueño", ready.sleep)}${sel03("coach-ready-energy", "Energía", ready.energy)}${sel03("coach-ready-pain", "Dolor articular", ready.jointPain)}</div>
+        ${readyAdvice ? `<p class="pyramid-line">${escapeHtml(readyAdvice)}</p>` : ""}
+        <p class="pyramid-line"><strong>Señales al terminar</strong> (0-3):</p>
+        <div class="coach-row">${sel03("coach-sig-soreness", "Agujetas", sig.soreness)}${sel03("coach-sig-pump", "Congestión", sig.pump)}${sel03("coach-sig-performance", "Rendimiento", sig.performance)}</div>
+        ${sigAdvice ? `<p class="pyramid-line">${escapeHtml(sigAdvice)}</p>` : ""}
+        <p class="pyramid-line"><strong>Dolor por ejercicio</strong> (0-3):</p>
+        <div class="coach-row">${exSelect("coach-pain-ex")}${sel03("coach-pain-level", "Dolor", null)}</div>
+        ${painLines}
+        <p class="pyramid-line"><strong>Retorno por ejercicio</strong> · fatiga articular (0-3):</p>
+        <div class="coach-row">${exSelect("coach-joint-ex")}${sel03("coach-joint-level", "Fatiga", null)}</div>
+        ${jointLines}
+        ${rotationLines}
+        ${bwAdvice ? `<p class="pyramid-line pyramid-warn">⚖️ ${escapeHtml(bwAdvice)}</p>` : ""}
+      </div>`;
+  }
+  function bindCoachButtons(main) {
+    const coach = () => (store.coach = store.coach || defaultCoach());
+    const save = () => { if (saveStore()) render(); };
+    const start = $("#coach-meso-start", main);
+    if (start) start.onclick = () => {
+      const weeks = Number(($("#coach-meso-weeks", main) || {}).value) || 5;
+      coach().mesoStart = localDateKey();
+      coach().mesoWeeks = weeks;
+      save();
+    };
+    $$(".coach-prio", main).forEach((cb) => {
+      cb.onchange = () => {
+        let list = coach().priorities.filter((m) => m !== cb.value);
+        if (cb.checked) list = [...list, cb.value].slice(-2);
+        coach().priorities = list;
+        save();
+      };
+    });
+    $$(".coach-ref", main).forEach((input) => {
+      input.onchange = () => {
+        const m = input.dataset.muscle;
+        const ref = coach().refs[m] || { min: null, max: null };
+        const v = input.value === "" ? null : Math.max(0, Math.min(40, Number(input.value) || 0));
+        ref[input.dataset.k] = v;
+        coach().refs[m] = ref;
+        saveStore();
+      };
+    });
+    const bindDay = (ids, key, fields) => {
+      ids.forEach((id, i) => {
+        const el = $("#" + id, main);
+        if (!el) return;
+        el.onchange = () => {
+          const today = localDateKey();
+          const entry = coach()[key][today] || {};
+          entry[fields[i]] = el.value === "" ? null : Number(el.value);
+          coach()[key][today] = entry;
+          save();
+        };
+      });
+    };
+    bindDay(["coach-ready-sleep","coach-ready-energy","coach-ready-pain"], "readiness", ["sleep","energy","jointPain"]);
+    bindDay(["coach-sig-soreness","coach-sig-pump","coach-sig-performance"], "signals", ["soreness","pump","performance"]);
+    const bindExLevel = (exId, levelId, key) => {
+      const exEl = $("#" + exId, main);
+      const lvEl = $("#" + levelId, main);
+      if (!exEl || !lvEl) return;
+      lvEl.onchange = () => {
+        if (!exEl.value) { toast("Elige primero el ejercicio"); return; }
+        const opt = exEl.options[exEl.selectedIndex];
+        const prev = coach()[key][exEl.value] || {};
+        coach()[key][exEl.value] = {
+          level: lvEl.value === "" ? null : Number(lvEl.value),
+          name: (opt && opt.dataset.name) || exEl.value,
+          since: prev.since || localDateKey(),
+        };
+        save();
+      };
+    };
+    bindExLevel("coach-pain-ex", "coach-pain-level", "pain");
+    bindExLevel("coach-joint-ex", "coach-joint-level", "jointFatigue");
+  }
+
   function renderHoy(main) {
     syncCodigoVisible = false; // el código no queda a la vista al volver a Hoy
     setTopbar("Hoy", saludo());
@@ -4647,6 +4954,7 @@
         ${pyramid.suggestDeload ? `<p class="pyramid-line pyramid-warn">⚠️ <strong>Fatiga:</strong> el rendimiento cae en ${pyramid.declining} ejercicios. Según la Pirámide, toca semana de descarga (mitad de volumen, carga parecida), no más volumen.</p>` : `<p class="pyramid-line"><strong>Fatiga:</strong> sin caída sostenida del rendimiento${pyramid.tracked ? ` en ${pyramid.tracked} ejercicios seguidos` : ""}.</p>`}
         <p class="pyramid-line text-muted">Progresión: toca el nombre de un ejercicio en Entreno para ver su gráfica de cargas. Tu regla de dos semanas sigue mandando para subir peso.</p>
       </div>
+      ${coachCardHtml(weeklyVol, pyramid)}
       <p class="section-label" style="margin-top:16px">Volumen semanal por músculo</p>
       <div class="weekly-volume-card">
         <div class="weekly-volume-header">
@@ -4774,6 +5082,7 @@
       render();
     };
     bindBackupButtons(main);
+    bindCoachButtons(main);
     bindSyncButtons(main);
     const bwInput = $("#hoy-bw-input", main);
     const bwSave = $("#hoy-bw-save", main);
@@ -5702,6 +6011,7 @@
           </div>
         </div>
 
+        ${(() => { const r = (store.coach && store.coach.readiness[localDateKey()]) || {}; const a = coachReadinessAdvice(r); return a ? `<div class="coach-session-banner">${escapeHtml(a)} <span class="text-muted">(preparación de hoy, en Hoy)</span></div>` : `<div class="coach-session-banner text-muted">Preparación de hoy sin registrar: sueño, energía y dolor en la tarjeta Entrenador de Hoy (10 segundos).</div>`; })()}
         <nav class="hevy-chips-nav" aria-label="Navegación de ejercicios">
           <div class="hevy-chips-row">
             ${chipsHtml}

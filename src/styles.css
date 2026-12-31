@@ -2519,3 +2519,16 @@ body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .vol-bar-fill { transition: none; }
 }
+.coach-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.coach-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #a1a1aa; }
+.coach-select { min-height: 44px; min-width: 64px; border-radius: 10px; padding: 0 10px; }
+.coach-ex { flex: 1 1 180px; }
+.coach-btn { min-height: 44px; }
+.coach-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.coach-check { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 0.85rem; }
+.coach-check input { width: 22px; height: 22px; }
+.coach-ref-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.coach-ref-row span { flex: 1; font-size: 0.85rem; }
+.coach-ref { width: 72px; min-height: 44px; border-radius: 10px; padding: 0 10px; }
+.coach-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.85rem; }
+.coach-session-banner { margin: 10px 16px 0; padding: 10px 12px; border-radius: 12px; background: #1c1c1f; font-size: 0.85rem; line-height: 1.45; }
