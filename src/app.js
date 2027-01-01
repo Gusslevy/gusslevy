@@ -35,13 +35,22 @@
 
   function editableValue(field, value) {
     if (value == null || value === "") return "";
-    if (field === "weight") return String(value).replace(".", ",");
+    if (field === "weight" || field === "rpe") return String(value).replace(".", ",");
     return String(value);
   }
 
   function validateLiveValue(field, raw) {
     const value = String(raw ?? "").trim().replace(",", ".");
-    if (field === "rir" && value === "") return { ok: true, value: null };
+    if ((field === "rir" || field === "rpe") && value === "") return { ok: true, value: null };
+    // RPE opcional 6-10 en pasos de 0,5. Campo independiente del RIR:
+    // como referencia RPE ≈ 10 - RIR, pero ninguno convierte ni pisa al otro.
+    if (field === "rpe") {
+      if (!/^\d+(?:\.\d+)?$/.test(value)) return { ok: false };
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 6 || number > 10 ||
+          Math.round(number * 2) !== number * 2) return { ok: false };
+      return { ok: true, value: number };
+    }
     if (field === "reps" || field === "rir") {
       if (!/^\d+$/.test(value)) return { ok: false };
       const number = Number(value);
@@ -62,6 +71,7 @@
   function liveValueError(field) {
     if (field === "weight") return "El peso debe ser 0 o mayor";
     if (field === "reps") return "Las reps deben ser un entero de 0 o mayor";
+    if (field === "rpe") return "El RPE debe estar entre 6 y 10 en pasos de 0,5, o vacío";
     return "El RIR debe estar entre 0 y 5, o vacío";
   }
   function fmtDate(iso) {
@@ -105,6 +115,11 @@
     if (ex.repsMin == null && ex.repsMax == null) return null;
     if (ex.repsMin === ex.repsMax) return String(ex.repsMin);
     return `${ex.repsMin}–${ex.repsMax}`;
+  }
+  function clampRpe(n) {
+    if (n == null || Number.isNaN(Number(n))) return null;
+    const v = Math.round(Number(n) * 2) / 2;
+    return v < 6 || v > 10 ? null : v;
   }
   function clampRir(n) {
     if (n == null || Number.isNaN(Number(n))) return null;
@@ -290,7 +305,7 @@
   const SANE_SET_TYPES = ["normal", "warmup", "drop", "failure"];
   function sanitizeSet(set, st) {
     if (!isPlainObject(set)) return null;
-    saneUnknownKeys(set, ["type", "weight", "reps", "rir", "done", "autoWeight", "isPR"], st);
+    saneUnknownKeys(set, ["type", "weight", "reps", "rir", "rpe", "done", "autoWeight", "autoReps", "isPR"], st);
     let type = set.type;
     if (!SANE_SET_TYPES.includes(type)) {
       if (type != null) saneBump(st);
@@ -301,9 +316,12 @@
       weight: saneNum(set.weight, 0, 1000, 2, st),
       reps: saneNum(set.reps, 0, 1000, 0, st),
       rir: saneNum(set.rir, 0, 5, 0, st),
+      // RPE fuera de 6-10 se descarta, no se recorta a un valor inventado.
+      rpe: set.rpe == null ? null : clampRpe(saneNum(set.rpe, 0, 99, 1, st)),
     };
     if ("done" in set) out.done = saneBool(set.done, st);
     if ("autoWeight" in set) out.autoWeight = saneBool(set.autoWeight, st);
+    if ("autoReps" in set) out.autoReps = saneBool(set.autoReps, st);
     if ("isPR" in set) out.isPR = saneBool(set.isPR, st);
     return out;
   }
@@ -324,7 +342,7 @@
   }
   function sanitizeHistoryExercise(ex, strict, st) {
     if (!isPlainObject(ex)) return null;
-    saneUnknownKeys(ex, ["exerciseId", "name", "muscle", "notes", "sets"], st);
+    saneUnknownKeys(ex, ["exerciseId", "name", "muscle", "notes", "sets", "logType"], st);
     if (typeof ex.exerciseId !== "string" || !ex.exerciseId) {
       saneBump(st);
       return null;
@@ -340,6 +358,7 @@
       muscle: saneStr(ex.muscle, 80, st),
       notes: saneStr(ex.notes, 1000, st),
       sets: sets || [],
+      ...(HEVY_LOG_TYPES.includes(ex.logType) ? { logType: ex.logType } : {}),
     };
   }
   function sanitizeHistoryEntry(h, strict, st) {
@@ -374,7 +393,7 @@
     }
     saneUnknownKeys(
       h,
-      ["id", "isCardio", "routineId", "routineName", "finishedAt", "startedAt", "exercises"],
+      ["id", "isCardio", "isFree", "routineId", "routineName", "finishedAt", "startedAt", "durationMs", "exercises"],
       st
     );
     if (!Array.isArray(h.exercises)) {
@@ -393,7 +412,11 @@
       }
       exercises.push(clean);
     }
-    return { ...base, exercises };
+    const out = { ...base, exercises };
+    if (h.isFree) out.isFree = true;
+    const durationMs = saneNum(h.durationMs, 0, 7 * 24 * 3600 * 1000, 0, st);
+    if (durationMs != null) out.durationMs = durationMs;
+    return out;
   }
   function sanitizeLastByExercise(raw, strict, st) {
     if (!isPlainObject(raw)) return null;
@@ -437,7 +460,7 @@
         ex,
         ["id", "name", "muscle", "sets", "repsMin", "repsMax", "targetReps", "hasBackOff",
          "backOffRepsMin", "backOffRepsMax", "rir", "restSecs", "notes", "seedLast",
-         "superset", "setReps", "setTypes"],
+         "superset", "setReps", "setTypes", "logType"],
         st
       );
       const clean = {
@@ -457,6 +480,7 @@
       if (rir != null) clean.rir = rir;
       const restSecs = saneNum(ex.restSecs, 5, 600, 0, st);
       if (restSecs != null) clean.restSecs = restSecs;
+      if (HEVY_LOG_TYPES.includes(ex.logType)) clean.logType = ex.logType;
       if (typeof ex.superset === "string" && ex.superset) {
         clean.superset = saneStr(ex.superset, 20, st);
       }
@@ -485,7 +509,7 @@
     if (!isPlainObject(sess)) return null;
     saneUnknownKeys(
       sess,
-      ["routineId", "routineName", "startedAt", "exercises", "exerciseList", "currentExId", "notes"],
+      ["routineId", "routineName", "isFree", "startedAt", "resumedAt", "durationBaseMs", "lastSeenAt", "exercises", "exerciseList", "currentExId", "notes"],
       st
     );
     if (typeof sess.routineId !== "string" || !sess.routineId) {
@@ -524,6 +548,10 @@
           : null,
       notes: saneStr(sess.notes, 1000, st),
     };
+    if (sess.isFree) out.isFree = true;
+    out.resumedAt = saneDateTime(sess.resumedAt, st) || out.startedAt;
+    out.durationBaseMs = saneNum(sess.durationBaseMs, 0, 7 * 24 * 3600 * 1000, 0, st) || 0;
+    out.lastSeenAt = saneDateTime(sess.lastSeenAt, st) || out.resumedAt;
     if (sess.exerciseList != null) {
       const list = sanitizeExerciseList(sess.exerciseList, strict, st);
       if (!list) {
@@ -750,9 +778,409 @@
     return "Peso corporal bajando y rendimiento cayendo: revisa comida y descanso antes de añadir volumen.";
   }
 
+  // ——— Hevy completo: datos propios (progreso, biblioteca, ajustes) ———
+  // Todo vive en store.hevy, en el dispositivo y dentro de la copia de
+  // seguridad. Las rutinas oficiales y sus ids no se tocan: lo propio
+  // lleva ids propio-/rutina-propia-/carpeta- y convive aparte.
+  const HEVY_MEASURE_FIELDS = [["grasa","% grasa","%"],["cuello","Cuello","cm"],["hombros","Hombros","cm"],["pecho","Pecho","cm"],["bicepsIzq","Bíceps izq.","cm"],["bicepsDer","Bíceps der.","cm"],["antebrazoIzq","Antebrazo izq.","cm"],["antebrazoDer","Antebrazo der.","cm"],["cintura","Cintura","cm"],["cadera","Cadera","cm"],["musloIzq","Muslo izq.","cm"],["musloDer","Muslo der.","cm"],["gemeloIzq","Gemelo izq.","cm"],["gemeloDer","Gemelo der.","cm"]];
+  const HEVY_LOG_TYPES = ["peso-reps", "reps", "tiempo", "distancia"];
+  const HEVY_PHOTO_MAX_CHARS = 180000;
+  const HEVY_PHOTO_MAX_COUNT = 24;
+  function defaultHevySettings() {
+    return { unit: "kg", sound: true, vibration: true, showRpe: true,
+      autoRest: true, defaultRest: 90 };
+  }
+  function defaultHevy() {
+    return { settings: defaultHevySettings(), customExercises: [],
+      folders: [], customRoutines: [], measures: [], photos: [] };
+  }
+  function sanitizeHevySettings(raw, strict, st) {
+    const out = defaultHevySettings();
+    if (raw == null) return out;
+    if (!isPlainObject(raw)) { if (strict) return null; saneBump(st); return out; }
+    saneUnknownKeys(raw, ["unit", "sound", "vibration", "showRpe", "autoRest", "defaultRest"], st);
+    if (raw.unit === "kg" || raw.unit === "lb") out.unit = raw.unit;
+    else if (raw.unit != null) saneBump(st);
+    for (const k of ["sound", "vibration", "showRpe", "autoRest"]) {
+      if (typeof raw[k] === "boolean") out[k] = raw[k];
+      else if (raw[k] != null) saneBump(st);
+    }
+    const rest = saneNum(raw.defaultRest, 5, 600, 0, st);
+    if (rest != null) out.defaultRest = rest;
+    return out;
+  }
+  function sanitizeCustomExercise(raw, strict, st) {
+    if (!isPlainObject(raw)) return null;
+    saneUnknownKeys(raw, ["id", "name", "muscle", "logType", "notes"], st);
+    const name = saneStr(raw.name, 200, st).trim();
+    if (!name) { saneBump(st); return null; }
+    return {
+      id: saneSafeId(raw.id, st),
+      name,
+      muscle: saneStr(raw.muscle, 80, st),
+      logType: HEVY_LOG_TYPES.includes(raw.logType) ? raw.logType : "peso-reps",
+      notes: saneStr(raw.notes, 1000, st),
+    };
+  }
+  function sanitizeHevy(raw, strict, st) {
+    const out = defaultHevy();
+    if (raw == null) return out;
+    if (!isPlainObject(raw)) { if (strict) return null; saneBump(st); return out; }
+    saneUnknownKeys(raw, ["settings", "customExercises", "folders", "customRoutines", "measures", "photos"], st);
+    const settings = sanitizeHevySettings(raw.settings, strict, st);
+    if (!settings && strict) return null;
+    out.settings = settings || defaultHevySettings();
+    if (Array.isArray(raw.customExercises)) {
+      const seen = new Set();
+      for (const item of raw.customExercises.slice(0, 1000)) {
+        const clean = sanitizeCustomExercise(item, strict, st);
+        if (!clean) { if (strict) return null; saneBump(st); continue; }
+        if (seen.has(clean.id)) { saneBump(st); continue; }
+        seen.add(clean.id);
+        out.customExercises.push(clean);
+      }
+    } else if (raw.customExercises != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.folders)) {
+      const seen = new Set();
+      for (const item of raw.folders.slice(0, 100)) {
+        if (!isPlainObject(item)) { if (strict) return null; saneBump(st); continue; }
+        saneUnknownKeys(item, ["id", "name"], st);
+        const name = saneStr(item.name, 120, st).trim();
+        if (!name) { if (strict) return null; saneBump(st); continue; }
+        const id = saneSafeId(item.id, st);
+        if (seen.has(id)) { saneBump(st); continue; }
+        seen.add(id);
+        out.folders.push({ id, name });
+      }
+    } else if (raw.folders != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.customRoutines)) {
+      const seen = new Set();
+      const folderIds = new Set(out.folders.map((f) => f.id));
+      for (const item of raw.customRoutines.slice(0, 200)) {
+        if (!isPlainObject(item)) { if (strict) return null; saneBump(st); continue; }
+        saneUnknownKeys(item, ["id", "name", "folderId", "notes", "exercises"], st);
+        const name = saneStr(item.name, 200, st).trim();
+        const exercises = sanitizeExerciseList(item.exercises, strict, st);
+        if (!name || !exercises) { if (strict) return null; saneBump(st); continue; }
+        const id = saneSafeId(item.id, st);
+        if (seen.has(id)) { saneBump(st); continue; }
+        seen.add(id);
+        out.customRoutines.push({
+          id, name,
+          folderId: folderIds.has(item.folderId) ? item.folderId : null,
+          notes: saneStr(item.notes, 1000, st),
+          exercises,
+        });
+      }
+    } else if (raw.customRoutines != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.measures)) {
+      const keys = HEVY_MEASURE_FIELDS.map((f) => f[0]);
+      const byDate = new Map();
+      for (const item of raw.measures.slice(-1000)) {
+        if (!isPlainObject(item)) { if (strict) return null; saneBump(st); continue; }
+        saneUnknownKeys(item, ["date", "values"], st);
+        const date = saneDayKey(item.date, st);
+        if (!date || !isPlainObject(item.values)) { if (strict) return null; saneBump(st); continue; }
+        saneUnknownKeys(item.values, keys, st);
+        const values = {};
+        for (const k of keys) {
+          const v = saneNum(item.values[k], 0, 400, 1, st);
+          if (v != null && v > 0) values[k] = v;
+        }
+        if (!Object.keys(values).length) { saneBump(st); continue; }
+        byDate.set(date, { date, values });
+      }
+      out.measures = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+    } else if (raw.measures != null) { if (strict) return null; saneBump(st); }
+    if (Array.isArray(raw.photos)) {
+      for (const item of raw.photos.slice(-HEVY_PHOTO_MAX_COUNT)) {
+        if (!isPlainObject(item)) { if (strict) return null; saneBump(st); continue; }
+        saneUnknownKeys(item, ["id", "date", "note", "dataUrl"], st);
+        const date = saneDayKey(item.date, st);
+        const dataUrl = typeof item.dataUrl === "string" ? item.dataUrl : "";
+        const okUrl = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) &&
+          dataUrl.length <= HEVY_PHOTO_MAX_CHARS;
+        if (!date || !okUrl) { if (strict) return null; saneBump(st); continue; }
+        out.photos.push({ id: saneSafeId(item.id, st), date,
+          note: saneStr(item.note, 200, st), dataUrl });
+      }
+      out.photos.sort((a, b) => a.date.localeCompare(b.date));
+    } else if (raw.photos != null) { if (strict) return null; saneBump(st); }
+    return out;
+  }
+  // Grupo muscular de un ejercicio: primero su músculo declarado; si no
+  // clasifica, por palabras del nombre. Sin inventar: lo dudoso, Otros.
+  function classifyMuscle(ex) {
+    const raw = String((ex && ex.muscle) || "");
+    const s = raw.toLowerCase();
+    if (/antebrazo/.test(s)) return "Antebrazos";
+    if (/cardiovascular|cardio/.test(s)) return "Cardio";
+    const byMuscle = normalizeMuscle(raw);
+    if (byMuscle !== "Otros") return byMuscle;
+    const name = String((ex && (ex.name || ex.exerciseId || ex.id)) || "").toLowerCase();
+    if (/press banca|press plano|press inclinado|aperturas|fondos|peck|pec deck|chest|bench|push.?up|flexiones/.test(name)) return "Pecho";
+    if (/jal[oó]n|dominada|remo|pull|lat|espalda|deadlift|peso muerto/.test(name)) return "Espalda";
+    if (/elevaciones laterales|press militar|press hombro|p[aá]jaros|deltoid|lateral raise|shoulder/.test(name)) return "Hombros";
+    if (/curl|b[ií]ceps/.test(name)) return "Bíceps";
+    if (/tr[ií]ceps|press franc[eé]s|extensi[oó]n.*polea|dips/.test(name)) return "Tríceps";
+    if (/sentadilla|prensa|extensi[oó]n de pierna|leg extension|hack|zancada|b[uú]lgara|squat|leg press/.test(name)) return "Cuádriceps";
+    if (/femoral|isquio|hip thrust|gl[uú]teo|rumano|leg curl|aductor/.test(name)) return "Isquios / Glúteo";
+    if (/crunch|plancha|abdomen|core|lumbar|dead bug/.test(name)) return "Core / Abdomen";
+    if (/gemelo|calf|soleo|s[oó]leo/.test(name)) return "Gemelos";
+    if (/antebrazo|agarre|grip|wrist/.test(name)) return "Antebrazos";
+    if (/cardio|cinta|bicicleta|el[ií]ptica|escalera/.test(name)) return "Cardio";
+    return "Otros";
+  }
+  function hevySettingsOf(storeData) {
+    const s = storeData && storeData.hevy && storeData.hevy.settings;
+    return { ...defaultHevySettings(), ...(isPlainObject(s) ? s : {}) };
+  }
+  function convertWeight(kg, unit) {
+    const n = Number(kg);
+    if (!Number.isFinite(n)) return null;
+    return unit === "lb" ? Math.round(n * 2.20462 * 10) / 10 : Math.round(n * 100) / 100;
+  }
+  function fmtWeightUnit(kg, unit) {
+    const v = convertWeight(kg, unit);
+    return v == null ? "—" : `${fmtWeight(v)} ${unit === "lb" ? "lb" : "kg"}`;
+  }
+  // Volumen de una sesión: series hechas sin calentamiento (la
+  // descendente sí suma volumen; no suma para PR ni subir peso).
+  function sessionVolumeKg(h) {
+    let volume = 0;
+    for (const ex of (h && h.exercises) || []) {
+      for (const set of ex.sets || []) {
+        if (set.type === "warmup") continue;
+        const w = Number(set.weight) || 0;
+        const r = Number(set.reps) || 0;
+        volume += w * r;
+      }
+    }
+    return Math.round(volume);
+  }
+  function sessionWorkingSets(h) {
+    let n = 0;
+    for (const ex of (h && h.exercises) || []) {
+      for (const set of ex.sets || []) if (set.type !== "warmup") n += 1;
+    }
+    return n;
+  }
+  function historyInRange(history, from, to) {
+    return (history || []).filter((h) => {
+      if (!h || !h.finishedAt) return false;
+      const d = new Date(h.finishedAt);
+      return Number.isFinite(d.getTime()) && d >= from && d < to;
+    }).sort((a, b) => new Date(a.finishedAt) - new Date(b.finishedAt));
+  }
+  // Series por grupo en un rango (directas; el solapamiento Pirámide ya
+  // vive en Hoy, aquí distribución limpia tipo Hevy).
+  function muscleSetsInRange(history, from, to) {
+    const out = {};
+    for (const h of historyInRange(history, from, to)) {
+      if (h.isCardio) continue;
+      for (const ex of h.exercises || []) {
+        const sets = (ex.sets || []).filter((s) => s.type !== "warmup").length;
+        if (!sets) continue;
+        const muscle = classifyMuscle(ex);
+        out[muscle] = (out[muscle] || 0) + sets;
+      }
+    }
+    return out;
+  }
+  // Mapa muscular 7 días: series de los últimos 7 días por grupo e
+  // intensidad 0-4 para pintar el cuerpo simple.
+  function muscleMap7d(history, now = new Date()) {
+    const to = new Date(now.getTime() + 1000);
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    const sets = muscleSetsInRange(history, from, to);
+    const groups = ["Pecho", "Espalda", "Hombros", "Bíceps", "Tríceps",
+      "Cuádriceps", "Isquios / Glúteo", "Core / Abdomen", "Gemelos",
+      "Antebrazos", "Cardio", "Otros"];
+    return groups.map((muscle) => {
+      const n = sets[muscle] || 0;
+      const level = n === 0 ? 0 : n <= 3 ? 1 : n <= 7 ? 2 : n <= 12 ? 3 : 4;
+      return { muscle, sets: n, level };
+    });
+  }
+  // Rendimiento por ejercicio: sesiones, mejor serie, peso máximo,
+  // 1RM estimado, volumen y puntos para la gráfica.
+  function exercisePerformance(history, exId) {
+    const sessions = [];
+    let bestSet = null;
+    let maxWeight = 0;
+    let max1RM = 0;
+    let totalVolume = 0;
+    let totalSets = 0;
+    let name = exId;
+    let muscle = "Otros";
+    for (const h of historyInRange(history, new Date(0), new Date(8640000000000000))) {
+      if (h.isCardio) continue;
+      const ex = (h.exercises || []).find((e) => e.exerciseId === exId);
+      if (!ex) continue;
+      name = ex.name || name;
+      muscle = classifyMuscle(ex);
+      let sBestW = 0;
+      let sBest1RM = 0;
+      let sVolume = 0;
+      for (const set of ex.sets || []) {
+        if (set.type === "warmup") continue;
+        totalSets += 1;
+        const w = Number(set.weight) || 0;
+        const r = Number(set.reps) || 0;
+        sVolume += w * r;
+        if (isWorkingSet(set)) {
+          if (w > sBestW) sBestW = w;
+          const est = calc1RM(w, r);
+          if (est > sBest1RM) sBest1RM = est;
+          if (!bestSet || est > bestSet.est1RM ||
+              (est === bestSet.est1RM && w > bestSet.weight)) {
+            bestSet = { weight: w, reps: r, est1RM: est, date: h.finishedAt };
+          }
+        }
+      }
+      totalVolume += sVolume;
+      if (sBestW > maxWeight) maxWeight = sBestW;
+      if (sBest1RM > max1RM) max1RM = sBest1RM;
+      sessions.push({ date: h.finishedAt, routineName: h.routineName,
+        sets: ex.sets || [], bestWeight: sBestW, best1RM: sBest1RM,
+        volume: Math.round(sVolume) });
+    }
+    return { exerciseId: exId, name, muscle, sessions, bestSet,
+      maxWeight, max1RM, totalVolume: Math.round(totalVolume), totalSets };
+  }
+  // Constancia: sesiones por semana (lunes) y racha con al menos
+  // `goal` sesiones; la semana en curso no rompe la racha.
+  function weeklyStreak(history, goal = 3, now = new Date()) {
+    const monday = startOfWeekMonday(now);
+    const counts = [];
+    for (let w = 0; w < 52; w++) {
+      const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * w);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      counts.push(historyInRange(history, start, end).filter((h) => !h.isCardio).length);
+    }
+    let streak = 0;
+    for (let w = 0; w < counts.length; w++) {
+      if (counts[w] >= goal) streak += 1;
+      else if (w === 0) continue;
+      else break;
+    }
+    const activeWeeks = counts.filter((n) => n > 0).length;
+    return { streak, thisWeek: counts[0] || 0, goal, counts, activeWeeks };
+  }
+  // Resumen de un periodo (mes/año/comparación): todo de datos reales.
+  function periodSummary(history, bodyWeights, from, to) {
+    const list = historyInRange(history, from, to);
+    const strength = list.filter((h) => !h.isCardio);
+    const cardio = list.filter((h) => h.isCardio);
+    const volume = strength.reduce((a, h) => a + sessionVolumeKg(h), 0);
+    const sets = strength.reduce((a, h) => a + sessionWorkingSets(h), 0);
+    const durationMs = list.reduce((a, h) => a + (Number(h.durationMs) || 0), 0);
+    const cardioMinutes = cardio.reduce((a, h) => a + (Number(h.durationMinutes) || 0), 0);
+    const muscles = muscleSetsInRange(history, from, to);
+    const topMuscle = Object.entries(muscles).sort((a, b) => b[1] - a[1])[0] || null;
+    const byExercise = {};
+    for (const h of strength) {
+      for (const ex of h.exercises || []) {
+        for (const set of ex.sets || []) {
+          if (!isWorkingSet(set)) continue;
+          const est = calc1RM(set.weight, set.reps);
+          const cur = byExercise[ex.exerciseId];
+          if (!cur || est > cur.est1RM) {
+            byExercise[ex.exerciseId] = { exerciseId: ex.exerciseId,
+              name: ex.name, est1RM: est, weight: Number(set.weight) || 0,
+              reps: Number(set.reps) || 0 };
+          }
+        }
+      }
+    }
+    const topExercises = Object.values(byExercise)
+      .sort((a, b) => b.est1RM - a.est1RM).slice(0, 5);
+    const bw = (bodyWeights || []).filter((e) => {
+      const d = parseLocalDate(e.date);
+      return d >= from && d < to;
+    }).sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      sessions: strength.length, cardioSessions: cardio.length,
+      volume, sets, durationMs, cardioMinutes, muscles,
+      topMuscle: topMuscle ? { muscle: topMuscle[0], sets: topMuscle[1] } : null,
+      topExercises,
+      bodyWeight: bw.length ? { first: bw[0].weight, last: bw[bw.length - 1].weight,
+        delta: Math.round((bw[bw.length - 1].weight - bw[0].weight) * 10) / 10,
+        records: bw.length } : null,
+    };
+  }
+  // Compartir rutina sin servidor: código de texto con la rutina en
+  // base64url (UTF-8 seguro). Importar valida y sanea igual que la copia.
+  function encodeRoutineShare(routine) {
+    const payload = { app: "Gus Fitness", kind: "rutina", version: 1,
+      routine: { name: routine.name, notes: routine.notes || "",
+        exercises: routine.exercises || [] } };
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    let bin = "";
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return "GUSFITNESS-RUTINA:" + btoa(bin)
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function decodeRoutineShare(code) {
+    const text = String(code || "").trim();
+    const body = text.startsWith("GUSFITNESS-RUTINA:")
+      ? text.slice("GUSFITNESS-RUTINA:".length).trim() : text;
+    if (!body || body.length > 200000) return null;
+    try {
+      const b64 = body.replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      if (!isPlainObject(data) || data.kind !== "rutina" || !isPlainObject(data.routine)) return null;
+      const st = { issues: 0 };
+      const name = saneStr(data.routine.name, 200, st).trim();
+      const exercises = sanitizeExerciseList(data.routine.exercises, true, st);
+      if (!name || !exercises || !exercises.length) return null;
+      return { name, notes: saneStr(data.routine.notes, 1000, st), exercises };
+    } catch (e) {
+      return null;
+    }
+  }
+  // Resumen de entreno en texto para compartir donde sea.
+  function workoutShareText(h, unit = "kg") {
+    if (!h) return "";
+    if (h.isCardio) {
+      return `🏃 ${h.routineName} · ${h.durationMinutes || 0} min` +
+        (h.distance ? ` · ${fmtWeight(h.distance)} km` : "") +
+        `\n${fmtDateShort(h.finishedAt)} · Gus Fitness`;
+    }
+    const lines = [`🏋️ ${h.routineName} · ${fmtDateShort(h.finishedAt)}`];
+    if (h.durationMs) lines.push(`Duración: ${fmtDuration(h.durationMs)}`);
+    lines.push(`Volumen: ${fmtWeightUnit(sessionVolumeKg(h), unit)} · ${sessionWorkingSets(h)} series`);
+    for (const ex of h.exercises || []) {
+      const sets = (ex.sets || []).filter((s) => s.type !== "warmup")
+        .map((s) => `${fmtWeightUnit(s.weight, unit)}×${s.reps}` +
+          (s.isPR ? " 🏆" : "")).join(", ");
+      if (sets) lines.push(`• ${ex.name}: ${sets}`);
+    }
+    lines.push("Gus Fitness");
+    return lines.join("\n");
+  }
+  // Notas fijadas por ejercicio: persisten entre sesiones por id, aparte
+  // de la nota de la sesión y de la descripción de la rutina.
+  function sanitizePinnedNotes(raw, strict, st) {
+    if (raw == null) return {};
+    if (!isPlainObject(raw)) {
+      if (strict) return null;
+      saneBump(st);
+      return {};
+    }
+    const out = {};
+    for (const [exId, note] of saneEntries(raw, 500, st)) {
+      const clean = saneStr(note, 1000, st).trim();
+      if (clean) out[exId] = clean;
+      else if (note) saneBump(st);
+    }
+    return out;
+  }
   function sanitizeStore(raw, strict, st) {
     if (!isPlainObject(raw)) return null;
-    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession", "coach"], st);
+    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession", "coach", "pinnedNotes", "hevy"], st);
     if (strict && (!Array.isArray(raw.history) || !isPlainObject(raw.lastByExercise))) {
       return null;
     }
@@ -790,7 +1218,12 @@
     }
     const coach = sanitizeCoach(raw.coach, strict, st);
     if (!coach && strict) return null;
-    return { lastByExercise, history, activeSession, coach: coach || defaultCoach() };
+    const pinnedNotes = sanitizePinnedNotes(raw.pinnedNotes, strict, st);
+    if (!pinnedNotes && strict) return null;
+    const hevy = sanitizeHevy(raw.hevy, strict, st);
+    if (!hevy && strict) return null;
+    return { lastByExercise, history, activeSession, coach: coach || defaultCoach(),
+      pinnedNotes: pinnedNotes || {}, hevy: hevy || defaultHevy() };
   }
   function sanitizeBodyWeights(raw, strict, st) {
     if (!Array.isArray(raw)) return null;
@@ -1036,6 +1469,15 @@
     const store = sanitizeStore(data.store, true, st);
     if (!store) return null;
     const out = { store, exportedAt: saneDateTime(data.exportedAt, st), issues: st.issues };
+    // Copia antigua sin notas fijadas: no borra las actuales al restaurar.
+    if (!isPlainObject(data.store) || data.store.pinnedNotes === undefined) {
+      out.keepPinnedNotes = true;
+    }
+    // Copia antigua sin bloque Hevy: no borra ejercicios/rutinas propias,
+    // medidas, fotos ni ajustes actuales al restaurar.
+    if (!isPlainObject(data.store) || data.store.hevy === undefined) {
+      out.keepHevy = true;
+    }
     const secciones = [
       ["dietPrefs", sanitizeDietPrefs],
       ["bodyWeights", sanitizeBodyWeights],
@@ -1160,6 +1602,16 @@
     if (typeof routines !== "undefined") {
       for (const r of routines) {
         const found = r.exercises.find((e) => e.id === exId);
+        if (found && found.muscle) return normalizeMuscle(found.muscle);
+      }
+    }
+    if (typeof store !== "undefined" && store.hevy) {
+      const custom = (store.hevy.customExercises || []).find((e) => e.id === exId);
+      if (custom && custom.muscle) return normalizeMuscle(custom.muscle);
+    }
+    if (typeof store !== "undefined" && store.history) {
+      for (const h of store.history) {
+        const found = (h.exercises || []).find((e) => e.exerciseId === exId);
         if (found && found.muscle) return normalizeMuscle(found.muscle);
       }
     }
@@ -1346,6 +1798,7 @@
     if (last && last.weight != null) return last.weight;
     // Cardio/tiempo/peso corporal sin marca: 0, sin inventar peso. El
     // resto sin marca queda vacío para teclearlo.
+    if (ex.logType && ex.logType !== "peso-reps") return 0;
     if (isOptionalWeightExercise(ex) && (isCardioExercise(ex) || isTimeExercise(ex) ||
         (ex.seedLast && Number(ex.seedLast.weight) === 0))) return 0;
     return null;
@@ -1364,6 +1817,7 @@
         weight: i === 0 ? startWeight : null,
         reps: last && last.reps != null ? last.reps : null,
         rir: ex.rir != null ? ex.rir : (last && last.rir != null ? clampRir(last.rir) : null),
+        rpe: null,
         done: false,
         autoWeight: true,
         autoReps: true,
@@ -1613,20 +2067,149 @@
   // serie del ejercicio, no antes de una descendente (se baja peso sin
   // descanso) y no en mitad de una superserie (tras el primer ejercicio
   // se pasa directo al segundo; el descanso va tras el segundo).
+  // Bloque de superserie: ejercicios consecutivos con el mismo grupo
+  // (ex.superset) o, en las parejas de Karla, consecutivos que dicen
+  // Superserie con descanso simbólico en el primero. Cada bloque lleva
+  // letra (A, B, C…) y color de la paleta existente según su orden.
+  const SUPERSET_COLORS = ["#8b5cf6", "#007aff", "#34c759", "#ff9f0a", "#ef4444", "#eab308"];
+  function supersetBlock(exList, exIdx) {
+    const list = exList || [];
+    const ex = list[exIdx];
+    if (!ex) return null;
+    const linked = (a, b) => {
+      if (!a || !b) return false;
+      if (a.superset && b.superset && a.superset === b.superset) return true;
+      return /superserie/i.test(a.name || "") && /superserie/i.test(b.name || "") &&
+        a.restSecs != null && Number(a.restSecs) <= 20;
+    };
+    if (!linked(list[exIdx - 1], ex) && !linked(ex, list[exIdx + 1])) return null;
+    let start = exIdx;
+    while (start > 0 && linked(list[start - 1], list[start])) start--;
+    let end = exIdx;
+    while (end < list.length - 1 && linked(list[end], list[end + 1])) end++;
+    // Orden del bloque entre todos los bloques de la sesión (para letra/color).
+    let order = 0;
+    for (let i = 0; i < start; i++) {
+      if (!linked(list[i - 1], list[i]) && linked(list[i], list[i + 1])) order++;
+    }
+    return {
+      start, end, order,
+      label: String.fromCharCode(65 + (order % 26)),
+      color: SUPERSET_COLORS[order % SUPERSET_COLORS.length],
+    };
+  }
   function isSupersetFirst(exList, exIdx) {
-    const ex = exList && exList[exIdx];
-    const next = exList && exList[exIdx + 1];
-    if (!ex || !next) return false;
-    if (ex.superset && next.superset && ex.superset === next.superset) return true;
-    // Parejas de Karla: ambos dicen Superserie y el primero lleva un
-    // descanso simbólico (15 s) porque se enlaza con el segundo.
-    return /superserie/i.test(ex.name || "") && /superserie/i.test(next.name || "") &&
-      ex.restSecs != null && Number(ex.restSecs) <= 20;
+    const block = supersetBlock(exList, exIdx);
+    return !!block && exIdx < block.end;
+  }
+  // Siguiente ejercicio del grupo al marcar una serie: el siguiente del
+  // bloque y, al cerrar la ronda, vuelta al primero para su serie
+  // siguiente. Devuelve { exId, exIdx, setIdx } o null si no hay salto.
+  function nextSupersetTarget(exList, exIdx, exercises, sIdx) {
+    const block = supersetBlock(exList, exIdx);
+    if (!block) return null;
+    const size = block.end - block.start + 1;
+    for (let step = 1; step <= size; step++) {
+      const idx = block.start + ((exIdx - block.start + step) % size);
+      if (idx === exIdx) continue;
+      const data = exercises && exercises[exList[idx].id];
+      const sets = (data && data.sets) || [];
+      let setIdx = sets.findIndex((st, i) => i >= (sIdx || 0) && !st.done);
+      if (setIdx < 0) setIdx = sets.findIndex((st) => !st.done);
+      if (setIdx >= 0) return { exId: exList[idx].id, exIdx: idx, setIdx };
+    }
+    return null;
   }
   function shouldStartRest(exList, exIdx, sets, sIdx) {
     if (!sets || sIdx >= sets.length - 1) return false; // última serie
     if (sets[sIdx + 1] && sets[sIdx + 1].type === "drop") return false;
+    // En superserie el descanso va solo al cerrar la ronda (tras el
+    // último ejercicio del bloque), no entre ejercicios del grupo.
     if (isSupersetFirst(exList, exIdx)) return false;
+    return true;
+  }
+
+  // ——— Registro Hevy: Anterior tocable, aproximación y entreno libre ———
+  // Tocar Anterior copia peso y reps de esa serie previa a la actual y
+  // lo marca manual: la precarga ya no lo sobrescribe.
+  function copyAnteriorToSet(set, prev) {
+    if (!set || !prev || (prev.weight == null && prev.reps == null)) return false;
+    if (prev.weight != null) { set.weight = prev.weight; set.autoWeight = false; }
+    if (prev.reps != null) { set.reps = prev.reps; set.autoReps = false; }
+    return true;
+  }
+  // Series de aproximación hacia el peso objetivo: barra, 40, 60 y 80 %
+  // con reps decrecientes, redondeo a 2,5 kg, sin pasar del objetivo y
+  // sin repetir pesos. Con barra 0 (máquina) salen solo los porcentajes.
+  function calcWarmupSets(targetWeight, barWeight = 20) {
+    const target = Number(targetWeight);
+    const bar = Number(barWeight) || 0;
+    if (!Number.isFinite(target) || target <= 0) return [];
+    const steps = [
+      { weight: bar, reps: 10 },
+      { weight: target * 0.4, reps: 8 },
+      { weight: target * 0.6, reps: 5 },
+      { weight: target * 0.8, reps: 3 },
+    ];
+    const out = [];
+    for (const step of steps) {
+      let w = Math.round(step.weight / 2.5) * 2.5;
+      w = Math.round(w * 100) / 100;
+      if (w <= 0 || w >= target) continue;
+      if (bar > 0 && w < bar) continue; // por debajo de la barra no se carga
+      if (out.length && w <= out[out.length - 1].weight) continue;
+      out.push({ type: "warmup", weight: w, reps: step.reps });
+    }
+    return out;
+  }
+  // Añade la aproximación como series de calentamiento delante de la
+  // primera efectiva, sin borrar ni tocar lo ya escrito y sin duplicar
+  // un calentamiento con el mismo peso. Devuelve cuántas añadió.
+  function addWarmupSets(sets, targetWeight, barWeight = 20) {
+    if (!Array.isArray(sets)) return 0;
+    const existing = new Set(
+      sets.filter((st) => st.type === "warmup").map((st) => Number(st.weight))
+    );
+    const fresh = calcWarmupSets(targetWeight, barWeight)
+      .filter((st) => !existing.has(st.weight))
+      .map((st) => ({ ...st, rir: null, rpe: null, done: false,
+        autoWeight: false, autoReps: false, isPR: false }));
+    if (!fresh.length) return 0;
+    let at = sets.findIndex((st) => st.type !== "warmup");
+    if (at < 0) at = sets.length;
+    sets.splice(at, 0, ...fresh);
+    return fresh.length;
+  }
+  // Id estable para un ejercicio libre escrito a mano: el mismo nombre
+  // siempre da el mismo id, sin mezclarse con los de las rutinas.
+  function freeExerciseId(name) {
+    const slug = String(name || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+      .slice(0, 80);
+    return "libre-" + (slug || "ejercicio");
+  }
+  function makeFreeExercise(name) {
+    const clean = String(name || "").trim().slice(0, 200);
+    if (!clean) return null;
+    return { id: freeExerciseId(clean), name: clean, muscle: "", sets: 3,
+      repsMin: 8, repsMax: 12, targetReps: "3x8-12", notes: "" };
+  }
+  // Añade un ejercicio a la sesión en curso (entreno libre). Los
+  // conocidos conservan su id (historial y precarga de siempre); si ya
+  // está en la sesión no se duplica ni se pisan sus series.
+  function addExerciseToSession(sess, ex) {
+    if (!sess || !ex || !ex.id || !ex.name) return false;
+    if (!Array.isArray(sess.exerciseList)) sess.exerciseList = [];
+    if (sess.exerciseList.some((e) => e.id === ex.id)) return false;
+    const copy = { ...ex,
+      setTypes: ex.setTypes ? [...ex.setTypes] : ex.setTypes,
+      setReps: ex.setReps ? [...ex.setReps] : ex.setReps,
+      seedLast: ex.seedLast ? { ...ex.seedLast } : ex.seedLast };
+    sess.exerciseList.push(copy);
+    if (!sess.exercises) sess.exercises = {};
+    sess.exercises[ex.id] = buildInitialExerciseData(copy);
+    sess.currentExId = ex.id;
     return true;
   }
 
@@ -1829,6 +2412,12 @@
       }
     }
     try {
+      if (clean.keepPinnedNotes && store && store.pinnedNotes) {
+        clean.store.pinnedNotes = store.pinnedNotes;
+      }
+      if (clean.keepHevy && store && store.hevy) {
+        clean.store.hevy = store.hevy;
+      }
       store = clean.store;
       if (clean.dietPrefs) dietPrefs = clean.dietPrefs;
       if (clean.bodyWeights) {
@@ -2424,6 +3013,7 @@
       "Peso (kg)",
       "Reps",
       "RIR",
+      "RPE",
       "1RM Estimado (kg)",
       "Notas",
     ];
@@ -2445,7 +3035,8 @@
           "cardio",
           "—",
           `${h.durationMinutes || 0} min`,
-          h.rpe != null ? `RPE ${h.rpe}` : "—",
+          "—",
+          h.rpe != null ? h.rpe : "—",
           "—",
           `Distancia: ${h.distance != null ? h.distance : "—"} km, FC: ${h.hrAvg != null ? h.hrAvg : "—"} ppm, ${h.notes || ""}`,
         ]);
@@ -2468,6 +3059,7 @@
             set.weight != null ? set.weight : "—",
             set.reps != null ? set.reps : "—",
             set.rir != null ? set.rir : "—",
+            set.rpe != null ? set.rpe : "—",
             est1RM,
             ex.notes || "",
           ]);
@@ -2803,7 +3395,7 @@
           <div class="chart-hist-row">
             <div class="chart-hist-date">${fmtDateShort(s.date)}</div>
             <div class="chart-hist-sets">
-              ${s.sets.map((st) => `<span class="set-chip">${fmtWeight(st.weight)}×${escapeHtml(st.reps)}${st.rir != null ? ` @${escapeHtml(st.rir)}` : ""}</span>`).join("")}
+              ${s.sets.map((st) => `<span class="set-chip">${fmtWeight(st.weight)}×${escapeHtml(st.reps)}${st.rir != null ? ` @${escapeHtml(st.rir)}` : ""}${st.rpe != null ? ` RPE${escapeHtml(st.rpe)}` : ""}</span>`).join("")}
             </div>
           </div>
         `
@@ -2853,8 +3445,8 @@
   function openExerciseOptionsMenu(exId, main) {
     const sess = store.activeSession;
     if (!sess) return;
-    const routine = routines.find((r) => r.id === sess.routineId);
-    if (!routine) return;
+    const routine = routines.find((r) => r.id === sess.routineId) ||
+      { id: sess.routineId, name: sess.routineName, exercises: sess.exerciseList || [] };
     const exList = sess.exerciseList || routine.exercises;
     const exIdx = exList.findIndex((e) => e.id === exId);
     const exObj = exList[exIdx];
@@ -3014,8 +3606,8 @@
   function openSubstituteModal(exId, main) {
     const sess = store.activeSession;
     if (!sess) return;
-    const routine = routines.find((r) => r.id === sess.routineId);
-    if (!routine) return;
+    const routine = routines.find((r) => r.id === sess.routineId) ||
+      { id: sess.routineId, name: sess.routineName, exercises: sess.exerciseList || [] };
     const sessionList = sess.exerciseList || routine.exercises;
     const currentEx = sessionList.find((e) => e.id === exId);
     const currentMuscle = currentEx ? normalizeMuscle(currentEx.muscle) : null;
@@ -3103,6 +3695,181 @@
       const input = wrap.querySelector("#substitute-search");
       renderList("", wrap);
       input.addEventListener("input", () => renderList(input.value, wrap));
+    });
+  }
+
+
+  // Calculadora de aproximación: peso objetivo (primera serie efectiva
+  // o editable) y barra; añade las series como calentamiento sin
+  // borrar lo escrito.
+  function openWarmupModal(exId, main) {
+    const sess = store.activeSession;
+    if (!sess || !sess.exercises[exId]) return;
+    const sets = sess.exercises[exId].sets;
+    const firstWorking = sets.find((st) => st.type !== "warmup" && st.weight != null);
+    const prev = getPreviousSetData(exId, 0);
+    let target = firstWorking ? Number(firstWorking.weight)
+      : prev && prev.weight != null ? Number(prev.weight) : 60;
+    let bar = 20;
+    const exName = findExerciseName(exId);
+    const html = `
+      <div class="modal-header">
+        <div>
+          <h3>🔥 Series de aproximación</h3>
+          <p class="text-muted" style="font-size:0.85rem">${escapeHtml(exName)} · no cuentan para volumen ni récords</p>
+        </div>
+        <button type="button" class="gus-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="plate-calc-body">
+        <div class="plate-target-row">
+          <label for="warmup-target-input">Peso objetivo:</label>
+          <div class="plate-target-wrap">
+            <input type="text" inputmode="decimal" id="warmup-target-input" value="${escapeHtml(editableValue("weight", target))}" />
+            <span class="unit">kg</span>
+          </div>
+        </div>
+        <div class="plate-bars-selector">
+          <span class="lbl">Barra:</span>
+          <button type="button" class="bar-opt warmup-bar-opt active" data-bar="20">20 kg</button>
+          <button type="button" class="bar-opt warmup-bar-opt" data-bar="15">15 kg</button>
+          <button type="button" class="bar-opt warmup-bar-opt" data-bar="10">10 kg</button>
+          <button type="button" class="bar-opt warmup-bar-opt" data-bar="0">0 kg (Máquina)</button>
+        </div>
+        <div class="warmup-preview" id="warmup-preview"></div>
+        <button type="button" class="btn btn-primary btn-block mt-12" id="btn-add-warmup">Añadir como calentamiento</button>
+      </div>
+    `;
+    openModal(html, (wrap) => {
+      const input = wrap.querySelector("#warmup-target-input");
+      const preview = wrap.querySelector("#warmup-preview");
+      const addBtn = wrap.querySelector("#btn-add-warmup");
+      const renderPreview = () => {
+        const list = calcWarmupSets(target, bar);
+        preview.innerHTML = list.length
+          ? list.map((st) => `<div class="warmup-row"><span class="badge-sample is-warmup">W</span> ${fmtWeight(st.weight)} kg × ${st.reps}</div>`).join("")
+          : `<p class="text-muted" style="font-size:0.85rem">Con ese objetivo no hace falta aproximación.</p>`;
+        addBtn.disabled = !list.length;
+      };
+      renderPreview();
+      input.addEventListener("input", () => {
+        const parsed = parseWeight(input.value);
+        if (parsed != null && parsed >= 0) { target = parsed; renderPreview(); }
+      });
+      $$(".warmup-bar-opt", wrap).forEach((btn) => {
+        btn.onclick = () => {
+          $$(".warmup-bar-opt", wrap).forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          bar = Number(btn.dataset.bar);
+          renderPreview();
+        };
+      });
+      addBtn.onclick = () => {
+        const added = addWarmupSets(sets, target, bar);
+        sess.currentExId = exId;
+        saveStore();
+        closeModal();
+        renderSession(main);
+        toast(added ? `${added} serie${added === 1 ? "" : "s"} de aproximación añadida${added === 1 ? "" : "s"} ✓`
+          : "Ya tenías esas series de calentamiento");
+      };
+    });
+  }
+
+  // Añadir ejercicio al entreno libre: buscador de los ejercicios de
+  // las rutinas (conservan su id) y de los ya hechos en sesiones
+  // libres, o nombre libre con id propio estable.
+  function openAddExerciseModal(main) {
+    const sess = store.activeSession;
+    if (!sess) return;
+    const inSession = new Set((sess.exerciseList || []).map((e) => e.id));
+    const all = [];
+    const seen = new Set();
+    for (const r of routines) {
+      for (const e of r.exercises) {
+        if (!seen.has(e.id) && !inSession.has(e.id)) { seen.add(e.id); all.push({ ...e }); }
+      }
+    }
+    for (const e of (store.hevy && store.hevy.customExercises) || []) {
+      if (!seen.has(e.id) && !inSession.has(e.id)) {
+        seen.add(e.id);
+        all.push({ id: e.id, name: e.name, muscle: e.muscle, logType: e.logType,
+          sets: 3, repsMin: 8, repsMax: 12, targetReps: "3x8-12", notes: e.notes || "" });
+      }
+    }
+    for (const h of store.history || []) {
+      for (const e of h.exercises || []) {
+        if (!seen.has(e.exerciseId) && !inSession.has(e.exerciseId)) {
+          seen.add(e.exerciseId);
+          all.push({ id: e.exerciseId, name: e.name || e.exerciseId,
+            muscle: e.muscle || "", sets: 3, repsMin: 8, repsMax: 12,
+            targetReps: "3x8-12", notes: "" });
+        }
+      }
+    }
+    all.sort((a, b) => a.name.localeCompare(b.name));
+    const html = `
+      <div class="modal-header">
+        <div>
+          <h3>Añadir ejercicio</h3>
+          <p class="text-muted" style="font-size:0.85rem">Busca uno conocido o escribe un nombre libre</p>
+        </div>
+        <button type="button" class="gus-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="substitute-body">
+        <div class="search-input-wrap">
+          <input type="text" id="add-ex-search" placeholder="Buscar por nombre o músculo..." />
+        </div>
+        <div class="substitute-list" id="add-ex-list"></div>
+      </div>
+    `;
+    openModal(html, (wrap) => {
+      const input = wrap.querySelector("#add-ex-search");
+      const container = wrap.querySelector("#add-ex-list");
+      const addAndClose = (ex) => {
+        if (!addExerciseToSession(sess, ex)) { toast("Ese ejercicio ya está en el entreno"); return; }
+        saveStore();
+        closeModal();
+        renderSession(main);
+        const card = document.getElementById(`hevy-ex-${ex.id}`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        toast(`${ex.name} añadido ✓`);
+      };
+      const renderList = (query = "") => {
+        const q = query.toLowerCase().trim();
+        const filtered = all.filter((e) =>
+          e.name.toLowerCase().includes(q) ||
+          normalizeMuscle(e.muscle).toLowerCase().includes(q)).slice(0, 60);
+        const freeEx = q ? makeFreeExercise(query.trim()) : null;
+        const exact = freeEx && all.some((e) => e.name.toLowerCase() === q);
+        container.innerHTML =
+          filtered.map((e) => `
+            <button type="button" class="substitute-item-btn" data-new-id="${escapeHtml(e.id)}">
+              <div class="sub-info">
+                <strong>${escapeHtml(e.name)}</strong>
+                <span class="badge-muscle">${escapeHtml(normalizeMuscle(e.muscle))}</span>
+              </div>
+              <span class="chevron">›</span>
+            </button>`).join("") +
+          (freeEx && !exact ? `
+            <button type="button" class="substitute-item-btn" id="add-ex-free">
+              <div class="sub-info">
+                <strong>+ Añadir «${escapeHtml(freeEx.name)}»</strong>
+                <span class="badge-muscle">Ejercicio libre</span>
+              </div>
+              <span class="chevron">›</span>
+            </button>` : "") +
+          (!filtered.length && !freeEx ? `<p class="empty-state">Escribe un nombre para buscar o crear</p>` : "");
+        $$(".substitute-item-btn[data-new-id]", container).forEach((btn) => {
+          btn.onclick = () => {
+            const obj = all.find((x) => x.id === btn.dataset.newId);
+            if (obj) addAndClose(obj);
+          };
+        });
+        const freeBtn = container.querySelector("#add-ex-free");
+        if (freeBtn) freeBtn.onclick = () => addAndClose(freeEx);
+      };
+      renderList("");
+      input.addEventListener("input", () => renderList(input.value));
     });
   }
 
@@ -3258,8 +4025,10 @@
   let store = {
     lastByExercise: {}, // exerciseId -> { weight, reps, rir, date }
     history: [], // completed sessions
-    activeSession: null, // in-progress workout (sets: {weight,reps,rir,done})
+    activeSession: null, // in-progress workout (sets: {weight,reps,rir,rpe,done})
     coach: defaultCoach(),
+    pinnedNotes: {}, // exerciseId -> nota fijada entre sesiones
+    hevy: defaultHevy(), // progreso, biblioteca propia, medidas, fotos, ajustes
   };
   // Diet UI prefs (separate keys): selected option per slot + food index per grupo
   let dietPrefs = {
@@ -3279,10 +4048,21 @@
   let selectedWeekId = null; // semana dentro de Gustavo 4 días (g4-s1..g4-s8) | null = elegir semana
   let selectedExerciseId = null;
   let selectedSetByExercise = {};
+  let progressRange = "3m";
+  let progressExerciseId = null;
+  let progressMeasureField = "cintura";
+  let compareExerciseA = null;
+  let compareExerciseB = null;
+  let comparePhotoA = null;
+  let comparePhotoB = null;
+  let libraryQuery = "";
+  let libraryMuscle = "";
+  let editorQuery = "";
+  let editingRoutineId = null;
 
   // ——— Persistence ———
   function loadStore() {
-    const empty = { lastByExercise: {}, history: [], activeSession: null, coach: defaultCoach() };
+    const empty = { lastByExercise: {}, history: [], activeSession: null, coach: defaultCoach(), pinnedNotes: {}, hevy: defaultHevy() };
     let raw = null;
     try {
       raw = localStorage.getItem(STORAGE_KEY);
@@ -3808,6 +4588,7 @@
   }
 
   function triggerRestVibration() {
+    if (typeof store !== "undefined" && store && !hevySettingsOf(store).vibration) return;
     try {
       if ("vibrate" in navigator && typeof navigator.vibrate === "function") {
         navigator.vibrate([300, 100, 300, 100, 450]);
@@ -3816,6 +4597,7 @@
   }
 
   function playRestSound() {
+    if (typeof store !== "undefined" && store && !hevySettingsOf(store).sound) return;
     try {
       const ctx = getAudioContext();
       if (!ctx) return;
@@ -4266,6 +5048,49 @@
     render();
   }
 
+  // Entreno libre: sin rutina, ejercicios sobre la marcha. Se guarda
+  // como cualquier sesión (reanudar al salir/volver atrás) y al
+  // terminar va al historial como sesión libre.
+  function startFreeSession() {
+    if (store.activeSession && !store.activeSession.isFree) {
+      if (!confirm("Ya hay un entreno en curso. ¿Descartarlo y empezar uno libre?")) return;
+      store.activeSession = null;
+    }
+    if (!store.activeSession) {
+      const nowIso = new Date().toISOString();
+      store.activeSession = {
+        routineId: "libre",
+        routineName: "Entreno libre",
+        isFree: true,
+        startedAt: nowIso,
+        resumedAt: nowIso,
+        durationBaseMs: 0,
+        lastSeenAt: nowIso,
+        exercises: {},
+        exerciseList: [],
+        currentExId: null,
+        notes: "",
+      };
+      if (!saveStore()) { store.activeSession = null; return; }
+    } else {
+      ensureSessionStartedAt(store.activeSession);
+      resumeSessionClock(store.activeSession);
+      saveStore();
+    }
+    selectedRoutineId = "libre";
+    selectedProgramId = null;
+    selectedWeekId = null;
+    selectedExerciseId = store.activeSession.currentExId || null;
+    scrollToCurrentOnRender = true;
+    requestScreenWakeLock();
+    view = "session";
+    tab = "entreno";
+    render();
+    if (!(store.activeSession.exerciseList || []).length) {
+      openAddExerciseModal(document.querySelector("#main"));
+    }
+  }
+
   function ensureSessionStartedAt(sess) {
     if (!sess) return;
     if (!sess.startedAt) {
@@ -4282,8 +5107,9 @@
 
   /** Stats for post-workout summary. PR con la definición única. */
   function computeSessionSummary(sess) {
-    const routine = routines.find((r) => r.id === sess.routineId);
-    const prog = routine ? sessionProgress(sess, routine) : { done: 0, total: 0 };
+    const routine = routines.find((r) => r.id === sess.routineId) ||
+      { id: sess.routineId, name: sess.routineName, exercises: sess.exerciseList || [] };
+    const prog = sessionProgress(sess, routine);
     ensureSessionStartedAt(sess);
     const endedAt = new Date();
     const durationMs = sessionDurationMs(sess, endedAt);
@@ -4292,6 +5118,8 @@
     let exercisesTouched = 0;
     let rirSum = 0;
     let rirCount = 0;
+    let rpeSum = 0;
+    let rpeCount = 0;
     const prs = [];
 
     const allowedIds = sess.exerciseList ? new Set(sess.exerciseList.map((e) => e.id)) : null;
@@ -4311,6 +5139,13 @@
           if (rr != null) {
             rirSum += rr;
             rirCount += 1;
+          }
+        }
+        if (set.rpe != null) {
+          const rp = clampRpe(set.rpe);
+          if (rp != null) {
+            rpeSum += rp;
+            rpeCount += 1;
           }
         }
       }
@@ -4337,6 +5172,8 @@
       exercisesTouched,
       avgRir: rirCount ? rirSum / rirCount : null,
       rirCount,
+      avgRpe: rpeCount ? rpeSum / rpeCount : null,
+      rpeCount,
       prs,
       hasLogged: exercisesTouched > 0,
     };
@@ -4437,11 +5274,13 @@
         name: exObj ? exObj.name : findExerciseName(exId),
         muscle: exObj && exObj.muscle ? exObj.muscle : findExerciseMuscle(exId),
         notes: data.notes || "",
+        ...(exObj && exObj.logType ? { logType: exObj.logType } : {}),
         sets: completed.map((set) => ({
           type: set.type || "normal",
           weight: set.weight,
           reps: set.reps,
           rir: set.rir != null ? clampRir(set.rir) : null,
+          rpe: set.rpe != null ? clampRpe(set.rpe) : null,
           isPR: !!set.isPR,
         })),
       });
@@ -4462,7 +5301,7 @@
     // cardio de verdad, no como ejercicio de fuerza con peso inventado.
     // Los minutos son las «reps» de la serie. En una rutina mixta el
     // cardio/tiempo queda como ejercicio con peso 0.
-    const cardioOnly = logged.every((entry) => {
+    const cardioOnly = !sess.isFree && logged.every((entry) => {
       const exObj = sessionExerciseObj(sess, entry.exerciseId);
       return exObj && isCardioExercise(exObj);
     });
@@ -4500,6 +5339,7 @@
         durationMs,
         exercises: logged,
       };
+      if (sess.isFree) historyEntry.isFree = true;
     }
     const prevHistory = store.history;
     store.history = [historyEntry, ...prevHistory].slice(0, 500);
@@ -4550,6 +5390,15 @@
       const ex = r.exercises.find((e) => e.id === exId);
       if (ex) return ex.name;
     }
+    const custom = ((store.hevy && store.hevy.customExercises) || []).find((e) => e.id === exId);
+    if (custom) return custom.name;
+    const sess = store.activeSession;
+    const inSession = sess && (sess.exerciseList || []).find((e) => e.id === exId);
+    if (inSession) return inSession.name;
+    for (const h of store.history || []) {
+      const found = (h.exercises || []).find((e) => e.exerciseId === exId);
+      if (found && found.name) return found.name;
+    }
     return exId;
   }
 
@@ -4573,6 +5422,7 @@
 
   function ensureSetShape(set) {
     if (set.rir === undefined) set.rir = null;
+    if (set.rpe === undefined) set.rpe = null;
     if (set.autoWeight === undefined) set.autoWeight = set.weight == null;
     // Sesiones antiguas sin marca: las reps ya escritas se tratan como
     // manuales (no se pisan); las vacías se pueden precargar.
@@ -4733,6 +5583,15 @@
         break;
       case "summary":
         renderSessionSummary(main);
+        break;
+      case "progreso":
+        renderProgreso(main);
+        break;
+      case "biblioteca":
+        renderBiblioteca(main);
+        break;
+      case "ajustes":
+        renderAjustes(main);
         break;
       case "comer":
         renderComer(main);
@@ -5020,8 +5879,9 @@
 
     let activeHtml = "";
     if (active) {
-      const routine = routines.find((r) => r.id === active.routineId);
-      const prog = routine ? sessionProgress(active, routine) : { done: 0, total: 0 };
+      const routine = routines.find((r) => r.id === active.routineId) ||
+        { id: active.routineId, name: active.routineName, exercises: active.exerciseList || [] };
+      const prog = sessionProgress(active, routine);
       activeHtml = `
         <div class="hero">
           <h2>Entreno en curso</h2>
@@ -5168,6 +6028,37 @@
         </div>
       </div>
 
+      <div class="card card-clickable" id="quick-progreso">
+        <div class="card-row">
+          <div class="card-icon">📈</div>
+          <div class="card-body">
+            <h3>Progreso</h3>
+            <p>Gráficas, mapa muscular, medidas, fotos, reportes y comparar</p>
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>
+      <div class="card card-clickable" id="quick-biblioteca">
+        <div class="card-row">
+          <div class="card-icon">📚</div>
+          <div class="card-body">
+            <h3>Biblioteca y rutinas propias</h3>
+            <p>Ejercicios, carpetas, crear/editar y compartir por código</p>
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>
+      <div class="card card-clickable" id="quick-ajustes">
+        <div class="card-row">
+          <div class="card-icon">⚙️</div>
+          <div class="card-body">
+            <h3>Ajustes</h3>
+            <p>Unidad, descanso, sonido, vibración y RPE visible</p>
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>
+
       <p class="section-label" style="margin-top:16px">Tus datos</p>
       <section class="card backup-card" style="margin-top:0" aria-label="Peso corporal y copia de seguridad">
         <h3 style="font-size:1rem;font-weight:700;margin-bottom:4px">Peso corporal y copia de seguridad</h3>
@@ -5256,6 +6147,9 @@
       view = "dieta";
       render();
     };
+    $("#quick-progreso").onclick = () => { view = "progreso"; render(); };
+    $("#quick-biblioteca").onclick = () => { view = "biblioteca"; tab = "entreno"; render(); };
+    $("#quick-ajustes").onclick = () => { view = "ajustes"; render(); };
     bindBackupButtons(main);
     bindCoachButtons(main);
     bindCompetitionButtons(main);
@@ -5447,6 +6341,19 @@
       </div>
     `;
 
+    const freeBannerHtml = `
+      <div class="card card-clickable" id="btn-free-workout" style="margin-bottom:14px">
+        <div class="card-row">
+          <div class="card-icon">🆓</div>
+          <div class="card-body">
+            <h3>${active && active.isFree ? "Continuar entreno libre" : "Entreno libre"} ${active && active.isFree ? `<span class="badge">En curso</span>` : ""}</h3>
+            <p>Sin rutina · añade ejercicios sobre la marcha</p>
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>
+    `;
+
     if (!program) {
       // Primero: elegir programa con un botón grande por nombre.
       setTopbar("Entreno", "Elige programa");
@@ -5472,6 +6379,8 @@
         <p class="section-label">Programas</p>
         ${programCards}
         ${orphans.length ? `<p class="section-label">Otras rutinas</p>${orphans.map((r) => routineCardHtml(r, active)).join("")}` : ""}
+        ${customRoutinesHtml(active)}
+        ${freeBannerHtml}
         ${cardioBannerHtml}
       `;
       $$(".program-card", main).forEach((el) => {
@@ -5510,6 +6419,7 @@
         <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">‹ Cambiar de programa</button>
         <p class="section-label">${escapeHtml(program.name)} · Elige semana</p>
         ${weekCards}
+        ${freeBannerHtml}
         ${cardioBannerHtml}
       `;
       $("#btn-change-program", main).onclick = () => {
@@ -5547,6 +6457,7 @@
         <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">${week ? "‹ Cambiar de semana" : "‹ Cambiar de programa"}</button>
         <p class="section-label">${escapeHtml(week ? `${program.name} · ${week.name}` : program.name)}</p>
         ${cards}
+        ${freeBannerHtml}
         ${cardioBannerHtml}
       `;
       $("#btn-change-program", main).onclick = () => {
@@ -5557,8 +6468,11 @@
       };
     }
 
+    bindCustomRoutines(main);
     const cardioBtn = $("#btn-cardio-logger", main);
     if (cardioBtn) cardioBtn.onclick = () => openCardioLoggerModal();
+    const freeBtn = $("#btn-free-workout", main);
+    if (freeBtn) freeBtn.onclick = () => startFreeSession();
 
     $$(".routine-card", main).forEach((el) => {
       el.onclick = () => startSession(el.dataset.id);
@@ -5691,7 +6605,8 @@
     const w = prev.weight != null ? `${fmtWeight(prev.weight)}kg` : "—";
     const r = prev.reps != null ? ` × ${escapeHtml(prev.reps)}` : "";
     const rir = prev.rir != null ? `<span class="hevy-prev-sub">@ ${escapeHtml(prev.rir)} rir</span>` : "";
-    return `<div class="hevy-prev-main">${w}${r}</div>${rir}`;
+    const rpe = prev.rpe != null ? `<span class="hevy-prev-sub">RPE ${escapeHtml(prev.rpe)}</span>` : "";
+    return `<div class="hevy-prev-main">${w}${r}</div>${rir}${rpe}`;
   }
 
   function fmtRestSecs(totalSecs) {
@@ -5919,9 +6834,24 @@
       toast("Serie completada ✓");
     }
 
+    // Superserie: salto al siguiente ejercicio del grupo (scroll y
+    // foco en su botón de completar, sin abrir el teclado).
+    const jump = nextSupersetTarget(exList, exIdx, sess.exercises, sIdx);
+    if (jump) {
+      sess.currentExId = jump.exId;
+      saveStore();
+      const card = document.getElementById(`hevy-ex-${jump.exId}`);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+        const targetRow = document.getElementById(`hevy-row-${jump.exId}-${jump.setIdx}`);
+        const check = targetRow ? targetRow.querySelector(".hevy-check-btn") : null;
+        if (check) setTimeout(() => check.focus({ preventScroll: true }), 350);
+      }
+    }
+
     // Descanso: no tras la última serie, no en mitad de superserie y no
     // antes de la descendente.
-    if (shouldStartRest(exList, exIdx, setsList, sIdx)) {
+    if (hevySettingsOf(store).autoRest && shouldStartRest(exList, exIdx, setsList, sIdx)) {
       unlockAudio();
       const restSecs = getRestSecsForExercise(exId);
       startRestTimer(restSecs, exId, exObj ? exObj.name : findExerciseName(exId));
@@ -5939,6 +6869,7 @@
       weight: last ? last.weight : null,
       reps: last ? last.reps : null,
       rir: last ? last.rir : null,
+      rpe: null,
       done: false,
       autoWeight: true,
       autoReps: true,
@@ -5952,7 +6883,10 @@
   // ——— Live session (Hevy-style view) ———
   function renderSession(main) {
     const sess = store.activeSession;
-    const routine = routines.find((r) => r.id === selectedRoutineId || (sess && r.id === sess.routineId));
+    const routine = routines.find((r) => r.id === selectedRoutineId || (sess && r.id === sess.routineId)) ||
+      (sess && sess.exerciseList
+        ? { id: sess.routineId, name: sess.routineName || "Entreno libre", exercises: sess.exerciseList || [] }
+        : null);
     if (!sess || !routine) {
       stopLiveDurationTimer();
       setLiveMode(false);
@@ -5991,13 +6925,14 @@
       .join("");
 
     const exercisesHtml = routineExercises
-      .map((ex) => {
+      .map((ex, exIdx) => {
         const data = sess.exercises[ex.id];
         const repsTarget = fmtRepsTarget(ex);
         const restSecs = getRestSecsForExercise(ex.id);
-        const isSuperset = !!ex.superset || (ex.name && /superserie/i.test(ex.name));
+        const ssBlock = supersetBlock(routineExercises, exIdx);
+        const isSuperset = !!ssBlock;
         const supersetTag = isSuperset
-          ? `<div class="hevy-superset-tag"><span class="badge-icon">⚡</span> SUPERSERIE ${escapeHtml(ex.superset || "A")}</div>`
+          ? `<div class="hevy-superset-tag" style="color:${ssBlock.color};border-color:${ssBlock.color};background:${ssBlock.color}2e"><span class="badge-icon">⚡</span> SUPERSERIE ${escapeHtml(ssBlock.label)}</div>`
           : "";
 
         const prevFirst = getPreviousSetData(ex.id, 0);
@@ -6048,7 +6983,9 @@
                   ${set.isPR ? `<span class="hevy-pr-tag">🏆 PR</span>` : ""}
                 </div>
                 <div class="col-anterior">
-                  ${prevHtml}
+                  <button type="button" class="hevy-prev-btn" data-ex="${escapeHtml(ex.id)}" data-set="${sIdx}"
+                    ${prev && (prev.weight != null || prev.reps != null) ? "" : "disabled"}
+                    title="Copiar peso y reps de la vez anterior" aria-label="Copiar anterior a esta serie">${prevHtml}</button>
                 </div>
                 <div class="col-kg">
                   <input type="text" inputmode="decimal" autocomplete="off" class="hevy-table-input input-kg"
@@ -6065,8 +7002,14 @@
                 <div class="col-rir">
                   <input type="text" inputmode="numeric" autocomplete="off" class="hevy-table-input input-rir"
                     data-ex="${escapeHtml(ex.id)}" data-set="${sIdx}" data-field="rir"
-                    placeholder="—"
+                    placeholder="—" aria-label="RIR (opcional)"
                     value="${escapeHtml(editableValue("rir", set.rir))}" />
+                </div>
+                <div class="col-rpe">
+                  <input type="text" inputmode="decimal" autocomplete="off" class="hevy-table-input input-rpe"
+                    data-ex="${escapeHtml(ex.id)}" data-set="${sIdx}" data-field="rpe"
+                    placeholder="—" aria-label="RPE 6 a 10 (opcional)"
+                    value="${escapeHtml(editableValue("rpe", set.rpe))}" />
                 </div>
                 <div class="col-check">
                   <button type="button" class="hevy-check-btn ${set.done ? "checked" : ""}"
@@ -6079,7 +7022,7 @@
           .join("");
 
         return `
-          <section class="hevy-card ${isSuperset ? "is-superset" : ""}" id="hevy-ex-${escapeHtml(ex.id)}">
+          <section class="hevy-card ${isSuperset ? "is-superset" : ""}" id="hevy-ex-${escapeHtml(ex.id)}"${isSuperset ? ` style="border-left:4px solid ${ssBlock.color}"` : ""}>
             ${supersetTag}
             <div class="hevy-ex-header">
               <div class="hevy-ex-avatar">
@@ -6099,6 +7042,12 @@
               <button type="button" class="hevy-pill btn-hevy-notes-toggle" data-ex="${escapeHtml(ex.id)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                 <span>Nota</span>
+              </button>
+              <button type="button" class="hevy-pill btn-hevy-pinned-toggle ${(store.pinnedNotes || {})[ex.id] ? "is-pinned" : ""}" data-ex="${escapeHtml(ex.id)}">
+                <span>📌 Nota fijada${(store.pinnedNotes || {})[ex.id] ? " ✓" : ""}</span>
+              </button>
+              <button type="button" class="hevy-pill btn-hevy-warmup" data-ex="${escapeHtml(ex.id)}">
+                <span>🔥 Aproximación</span>
               </button>
               ${(() => { const pv = store.coach && store.coach.pain[ex.id]; const lv = pv && pv.level > 0 ? pv.level : null;
                 return `<button type="button" class="hevy-pill btn-hevy-pain-toggle ${lv ? "is-pain" : ""}" data-ex="${escapeHtml(ex.id)}" aria-label="Registrar dolor en ${escapeHtml(ex.name)}"><span>🤕 Dolor${lv ? ` ${lv}/3` : ""}</span></button>`; })()}
@@ -6128,7 +7077,16 @@
             </div>
 
             <div class="hevy-notes-wrap ${data.notes ? "" : "hidden"}" id="hevy-notes-wrap-${escapeHtml(ex.id)}">
-              <textarea class="hevy-notes-input" data-ex="${escapeHtml(ex.id)}" placeholder="Añadir nota para este ejercicio..." rows="2">${escapeHtml(data.notes || "")}</textarea>
+              <textarea class="hevy-notes-input" data-ex="${escapeHtml(ex.id)}" placeholder="Nota de hoy para este ejercicio..." rows="2">${escapeHtml(data.notes || "")}</textarea>
+            </div>
+            ${(store.pinnedNotes || {})[ex.id] ? `<p class="hevy-pinned-note">📌 ${escapeHtml(store.pinnedNotes[ex.id])}</p>` : ""}
+            <div class="hevy-pinned-panel hidden" id="hevy-pinned-panel-${escapeHtml(ex.id)}">
+              <textarea class="hevy-pinned-input" data-ex="${escapeHtml(ex.id)}" rows="2"
+                placeholder="Nota fijada: se guarda para este ejercicio en todas las sesiones">${escapeHtml((store.pinnedNotes || {})[ex.id] || "")}</textarea>
+              <div class="hevy-pinned-actions">
+                <span class="text-muted" style="font-size:0.75rem">Se guarda sola al escribir. Vaciarla la borra.</span>
+                <button type="button" class="hevy-pinned-delete" data-ex="${escapeHtml(ex.id)}">Borrar nota fijada</button>
+              </div>
             </div>
 
             <div class="hevy-target-line">
@@ -6144,6 +7102,7 @@
                 <span class="col-kg btn-open-plate-calc" data-ex="${escapeHtml(ex.id)}" style="cursor:pointer" title="Abrir Calculadora de Discos">🏋️ KG <small style="color:#007aff;font-size:0.65rem">±</small></span>
                 <span class="col-reps">REPS</span>
                 <span class="col-rir">RIR</span>
+                <span class="col-rpe">RPE</span>
                 <span class="col-check">✓</span>
               </div>
               <div class="hevy-rows">
@@ -6156,7 +7115,7 @@
       .join("");
 
     main.innerHTML = `
-      <div class="hevy-screen">
+      <div class="hevy-screen ${hevySettingsOf(store).showRpe ? "" : "hide-rpe"}">
         <header class="hevy-topbar">
           <button type="button" class="hevy-circle-btn" id="hevy-btn-back" aria-label="Minimizar entreno">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
@@ -6208,7 +7167,8 @@
         </nav>
 
         <div class="hevy-exercises-list">
-          ${exercisesHtml}
+          ${routineExercises.length ? exercisesHtml : `<p class="empty-state" style="padding:20px">Entreno libre vacío: añade tu primer ejercicio.</p>`}
+          ${sess.isFree ? `<button type="button" class="hevy-add-set-btn hevy-add-exercise-btn" id="hevy-btn-add-exercise">+ Añadir ejercicio</button>` : ""}
           <div class="hevy-bottom-actions">
             <button type="button" class="hevy-big-finish-btn" id="hevy-btn-big-finish">Terminar Entreno</button>
             <button type="button" class="hevy-cancel-btn" id="hevy-btn-cancel">Descartar Entreno</button>
@@ -6489,6 +7449,75 @@
       tx.addEventListener("blur", saveNote);
     });
 
+    // Anterior tocable: copia peso/reps previos a la serie actual.
+    $$(".hevy-prev-btn", main).forEach((btn) => {
+      btn.onclick = () => {
+        const exId = btn.dataset.ex;
+        const sIdx = Number(btn.dataset.set);
+        const set = sess.exercises[exId] && sess.exercises[exId].sets[sIdx];
+        const prev = getPreviousSetData(exId, sIdx);
+        if (!set || !copyAnteriorToSet(set, prev)) return;
+        sess.currentExId = exId;
+        recalculateExercisePRs(exId, sess.exercises[exId].sets, sessionExerciseObj(sess, exId));
+        saveStore();
+        const row = document.getElementById(`hevy-row-${exId}-${sIdx}`);
+        if (row) {
+          const kg = row.querySelector(".input-kg");
+          const reps = row.querySelector(".input-reps");
+          if (kg && set.weight != null) kg.value = editableValue("weight", set.weight);
+          if (reps && set.reps != null) reps.value = editableValue("reps", set.reps);
+        }
+        refreshPRTagsDom(exId);
+        refreshLiveStatsDom();
+        toast("Anterior copiado ✓");
+      };
+    });
+
+    // Nota fijada por ejercicio: persiste entre sesiones, aparte de la
+    // nota de hoy. Se guarda sola; vaciarla o Borrar la elimina.
+    $$(".btn-hevy-pinned-toggle", main).forEach((btn) => {
+      btn.onclick = () => {
+        const panel = document.getElementById(`hevy-pinned-panel-${btn.dataset.ex}`);
+        if (panel) {
+          panel.classList.toggle("hidden");
+          const tx = panel.querySelector("textarea");
+          if (tx && !panel.classList.contains("hidden")) tx.focus();
+        }
+      };
+    });
+    $$(".hevy-pinned-input", main).forEach((tx) => {
+      tx.addEventListener("input", () => {
+        store.pinnedNotes = store.pinnedNotes || {};
+        const clean = tx.value.trim();
+        if (clean) store.pinnedNotes[tx.dataset.ex] = tx.value.slice(0, 1000);
+        else delete store.pinnedNotes[tx.dataset.ex];
+        saveStore();
+      });
+      tx.addEventListener("blur", () => {
+        const y = window.scrollY;
+        renderSession(main);
+        window.scrollTo(0, y);
+      });
+    });
+    $$(".hevy-pinned-delete", main).forEach((btn) => {
+      btn.onclick = () => {
+        store.pinnedNotes = store.pinnedNotes || {};
+        delete store.pinnedNotes[btn.dataset.ex];
+        saveStore();
+        const y = window.scrollY;
+        renderSession(main);
+        window.scrollTo(0, y);
+        toast("Nota fijada borrada ✓");
+      };
+    });
+
+    // Aproximación y añadir ejercicio (entreno libre)
+    $$(".btn-hevy-warmup", main).forEach((btn) => {
+      btn.onclick = () => openWarmupModal(btn.dataset.ex, main);
+    });
+    const addExBtn = $("#hevy-btn-add-exercise", main);
+    if (addExBtn) addExBtn.onclick = () => openAddExerciseModal(main);
+
     // Quick bar logic & Table inputs
     const quickBar = document.getElementById("hevy-quick-bar");
     let activeKgInput = null;
@@ -6570,6 +7599,9 @@
             if (nextIn) nextIn.focus();
           } else if (field === "reps") {
             const nextIn = row.querySelector(".input-rir");
+            if (nextIn) nextIn.focus();
+          } else if (field === "rir") {
+            const nextIn = row.querySelector(".input-rpe");
             if (nextIn) nextIn.focus();
           } else {
             input.blur();
@@ -6674,6 +7706,10 @@
               <span class="summary-stat-value">${summary.exercisesTouched}</span>
             </div>
             ${avgRirHtml}
+            ${summary.avgRpe != null ? `<div class="summary-stat card">
+              <span class="summary-stat-label">RPE medio</span>
+              <span class="summary-stat-value">${escapeHtml(summary.avgRpe.toLocaleString("es-ES", { maximumFractionDigits: 1 }))}</span>
+            </div>` : ""}
           </div>
 
           ${prHtml}
@@ -6726,6 +7762,971 @@
   }
 
   // ——— Comer ———
+  // ——— Hevy completo: Progreso, Biblioteca y Ajustes ———
+  // Vistas nuevas desde Hoy/Entreno, con las tarjetas y la paleta de
+  // siempre. Nada de esto toca Comer ni las rutinas oficiales.
+  function hevyData() {
+    if (!store.hevy || typeof store.hevy !== "object") store.hevy = defaultHevy();
+    const h = store.hevy;
+    if (!Array.isArray(h.customExercises)) h.customExercises = [];
+    if (!Array.isArray(h.folders)) h.folders = [];
+    if (!Array.isArray(h.customRoutines)) h.customRoutines = [];
+    if (!Array.isArray(h.measures)) h.measures = [];
+    if (!Array.isArray(h.photos)) h.photos = [];
+    h.settings = hevySettingsOf(store);
+    return h;
+  }
+  function hevyUnit() { return hevyData().settings.unit; }
+  function allLibraryExercises() {
+    const byId = new Map();
+    for (const r of routines) {
+      for (const e of r.exercises || []) {
+        if (!byId.has(e.id)) byId.set(e.id, { ...e, source: "rutina" });
+      }
+    }
+    for (const e of hevyData().customExercises) {
+      byId.set(e.id, { id: e.id, name: e.name, muscle: e.muscle,
+        logType: e.logType, notes: e.notes, sets: 3, repsMin: 8,
+        repsMax: 12, targetReps: "3x8-12", source: "propio" });
+    }
+    for (const h of store.history || []) {
+      for (const e of h.exercises || []) {
+        if (!byId.has(e.exerciseId)) {
+          byId.set(e.exerciseId, { id: e.exerciseId, name: e.name || e.exerciseId,
+            muscle: e.muscle || "", logType: e.logType, sets: 3, repsMin: 8,
+            repsMax: 12, targetReps: "3x8-12", source: "historial" });
+        }
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }
+  function libraryExerciseById(id) {
+    return allLibraryExercises().find((e) => e.id === id) || null;
+  }
+  function downloadTextFile(name, text, type = "text/plain") {
+    const blob = new Blob([text], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function copyOrShareText(title, text) {
+    try {
+      if (navigator.share) { await navigator.share({ title, text }); return "compartido"; }
+    } catch (e) { if (e && e.name === "AbortError") return "cancelado"; }
+    try {
+      await navigator.clipboard.writeText(text);
+      return "copiado";
+    } catch (e) {
+      return null;
+    }
+  }
+  function rangeFromKey(key, now = new Date()) {
+    const days = { "30d": 30, "3m": 92, "6m": 183, "1a": 366 }[key];
+    if (!days) return new Date(0);
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1);
+  }
+  function barChartHtml(points, unitLabel) {
+    if (!points.length) return `<p class="text-muted" style="font-size:0.85rem">Sin datos en este rango.</p>`;
+    const max = Math.max(...points.map((p) => p.val), 1);
+    return `<div class="hevy-bars" role="img" aria-label="Gráfica de barras ${escapeHtml(unitLabel)}">` +
+      points.map((p) => `<div class="hevy-bar-col" title="${escapeHtml(p.label)}: ${escapeHtml(fmtWeight(p.val))} ${escapeHtml(unitLabel)}">
+        <span class="hevy-bar-val">${escapeHtml(fmtWeight(p.val))}</span>
+        <div class="hevy-bar" style="height:${Math.max(3, Math.round((p.val / max) * 100))}%"></div>
+        <span class="hevy-bar-label">${escapeHtml(p.label)}</span></div>`).join("") + `</div>`;
+  }
+  function muscleBarsHtml(muscles) {
+    const entries = Object.entries(muscles).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) return `<p class="text-muted" style="font-size:0.85rem">Sin series en este rango.</p>`;
+    const total = entries.reduce((a, [, n]) => a + n, 0);
+    const max = entries[0][1];
+    return entries.map(([muscle, n]) => `
+      <div class="vol-bar-item">
+        <div class="vol-bar-labels"><span class="vol-muscle-name">${escapeHtml(muscle)}</span>
+        <span class="vol-set-count"><strong>${n}</strong> series · ${Math.round((n / total) * 100)}%</span></div>
+        <div class="vol-bar-track"><div class="vol-bar-fill fill-opt" style="width:${Math.round((n / max) * 100)}%"></div></div>
+      </div>`).join("");
+  }
+  function muscleMapHtml() {
+    const map = muscleMap7d(store.history);
+    const byMuscle = Object.fromEntries(map.map((m) => [m.muscle, m]));
+    const zone = (muscle, label, cls) => {
+      const m = byMuscle[muscle] || { sets: 0, level: 0 };
+      return `<div class="muscle-zone ${cls} level-${m.level}" title="${escapeHtml(muscle)}: ${m.sets} series en 7 días">
+        <span>${escapeHtml(label)}</span><strong>${m.sets}</strong></div>`;
+    };
+    return `<div class="muscle-map">
+      <div class="muscle-body"><p>Frente</p>
+        ${zone("Hombros", "Hombros", "z-shoulders")}
+        ${zone("Pecho", "Pecho", "z-chest")}
+        ${zone("Bíceps", "Bíceps", "z-arms")}
+        ${zone("Core / Abdomen", "Core", "z-core")}
+        ${zone("Cuádriceps", "Cuádriceps", "z-legs")}
+        ${zone("Gemelos", "Gemelos", "z-calves")}
+      </div>
+      <div class="muscle-body"><p>Espalda</p>
+        ${zone("Hombros", "Hombros", "z-shoulders")}
+        ${zone("Espalda", "Espalda", "z-back")}
+        ${zone("Tríceps", "Tríceps", "z-arms")}
+        ${zone("Core / Abdomen", "Lumbar/core", "z-core")}
+        ${zone("Isquios / Glúteo", "Isquios/glúteo", "z-legs")}
+        ${zone("Gemelos", "Gemelos", "z-calves")}
+      </div>
+    </div>
+    <p class="pyramid-line text-muted">Series directas de los últimos 7 días (sin calentamiento). Más oscuro, más trabajo. Antebrazos: ${(byMuscle["Antebrazos"] || {}).sets || 0} · Cardio: ${(byMuscle["Cardio"] || {}).sets || 0} · Otros: ${(byMuscle["Otros"] || {}).sets || 0}.</p>`;
+  }
+  function periodReportHtml(title, summary, unit) {
+    const top = summary.topExercises.map((e) =>
+      `<p class="pyramid-line">• ${escapeHtml(e.name)}: ${escapeHtml(fmtWeightUnit(e.weight, unit))}×${e.reps} · 1RM est. ${escapeHtml(fmtWeightUnit(e.est1RM, unit))}</p>`).join("");
+    return `<div class="weekly-volume-card pyramid-card">
+      <p class="pyramid-line"><strong>${escapeHtml(title)}</strong></p>
+      <p class="pyramid-line">${summary.sessions} entrenos de fuerza · ${summary.cardioSessions} cardio (${summary.cardioMinutes} min) · ${summary.sets} series</p>
+      <p class="pyramid-line">Volumen: <strong>${escapeHtml(fmtWeightUnit(summary.volume, unit))}</strong> · Tiempo: ${escapeHtml(fmtDuration(summary.durationMs))}</p>
+      ${summary.topMuscle ? `<p class="pyramid-line">Grupo más trabajado: ${escapeHtml(summary.topMuscle.muscle)} (${summary.topMuscle.sets} series)</p>` : ""}
+      ${summary.bodyWeight ? `<p class="pyramid-line">Peso corporal: ${fmtBwWeight(summary.bodyWeight.first)} → ${fmtBwWeight(summary.bodyWeight.last)} kg (${summary.bodyWeight.delta >= 0 ? "+" : ""}${fmtBwWeight(summary.bodyWeight.delta)} kg, ${summary.bodyWeight.records} registros)</p>` : `<p class="pyramid-line text-muted">Sin peso corporal registrado en el periodo.</p>`}
+      ${top ? `<p class="pyramid-line"><strong>Mejores marcas del periodo</strong></p>${top}` : ""}
+    </div>`;
+  }
+  function renderProgreso(main) {
+    setTopbar("Progreso", "Tus datos, sin inventar nada", {
+      back: () => { view = "hoy"; tab = "hoy"; render(); },
+    });
+    const unit = hevyUnit();
+    const now = new Date();
+    const from = rangeFromKey(progressRange, now);
+    const to = new Date(now.getTime() + 1000);
+    const list = historyInRange(store.history, from, to);
+    const strength = list.filter((h) => !h.isCardio);
+    const summary = periodSummary(store.history, bodyWeights, from, to);
+    const volumePoints = strength.slice(-24).map((h) => ({
+      val: convertWeight(sessionVolumeKg(h), unit) || 0,
+      label: fmtDateTiny(h.finishedAt),
+    }));
+    const weekPoints = [];
+    const monday = startOfWeekMonday(now);
+    for (let w = 11; w >= 0; w--) {
+      const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * w);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      weekPoints.push({
+        val: historyInRange(store.history, start, end).filter((h) => !h.isCardio).length,
+        label: fmtDateTiny(start),
+      });
+    }
+    const durationPoints = strength.slice(-24).map((h) => ({
+      val: Math.round((Number(h.durationMs) || 0) / 60000),
+      label: fmtDateTiny(h.finishedAt),
+    }));
+    const bwPoints = bodyWeights.filter((e) => parseLocalDate(e.date) >= from)
+      .slice(-40).map((e) => ({ val: e.weight, date: fmtDateTiny(e.date) }));
+    const streak = weeklyStreak(store.history, 3, now);
+    const library = allLibraryExercises();
+    const perfId = progressExerciseId && library.some((e) => e.id === progressExerciseId)
+      ? progressExerciseId : (library[0] && library[0].id);
+    const perf = perfId ? exercisePerformance(store.history, perfId) : null;
+    const perfPoints = perf ? perf.sessions.slice(-24).map((s) => ({
+      val: convertWeight(s.best1RM, unit) || 0, date: fmtDateTiny(s.date),
+    })) : [];
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const prevYearStart = new Date(now.getFullYear() - 1, 0, 1);
+    const monthSummary = periodSummary(store.history, bodyWeights, monthStart, to);
+    const prevMonthSummary = periodSummary(store.history, bodyWeights, prevMonthStart, monthStart);
+    const yearSummary = periodSummary(store.history, bodyWeights, yearStart, to);
+    const prevYearSummary = periodSummary(store.history, bodyWeights, prevYearStart, yearStart);
+    const compareLine = (label, a, b, fmt) => {
+      const delta = a - b;
+      return `<p class="pyramid-line">${escapeHtml(label)}: <strong>${escapeHtml(fmt(a))}</strong> frente a ${escapeHtml(fmt(b))} (${delta >= 0 ? "+" : ""}${escapeHtml(fmt(delta))})</p>`;
+    };
+    const cmpA = compareExerciseA || perfId;
+    const cmpB = compareExerciseB || (library.find((e) => e.id !== cmpA) || {}).id;
+    const perfA = cmpA ? exercisePerformance(store.history, cmpA) : null;
+    const perfB = cmpB ? exercisePerformance(store.history, cmpB) : null;
+    const exerciseOptions = (selected) => library.map((e) =>
+      `<option value="${escapeHtml(e.id)}" ${e.id === selected ? "selected" : ""}>${escapeHtml(e.name)} · ${escapeHtml(classifyMuscle(e))}</option>`).join("");
+    const measures = hevyData().measures;
+    const lastMeasure = measures[measures.length - 1];
+    const measureField = progressMeasureField;
+    const measurePoints = measures.filter((m) => m.values[measureField] != null)
+      .slice(-40).map((m) => ({ val: m.values[measureField], date: fmtDateTiny(m.date) }));
+    const photos = hevyData().photos;
+    const photoA = photos.find((p) => p.id === comparePhotoA) || photos[0];
+    const photoB = photos.find((p) => p.id === comparePhotoB) || photos[photos.length - 1];
+    const photoOptions = (selected) => photos.map((p) =>
+      `<option value="${escapeHtml(p.id)}" ${selected && p.id === selected.id ? "selected" : ""}>${escapeHtml(p.date)}${p.note ? " · " + escapeHtml(p.note) : ""}</option>`).join("");
+    const lastWorkout = (store.history || []).find((h) => !h.isCardio) || (store.history || [])[0];
+
+    main.innerHTML = `
+      <div class="hevy-range-row" role="group" aria-label="Rango de progreso">
+        ${[["30d", "30 días"], ["3m", "3 meses"], ["6m", "6 meses"], ["1a", "1 año"], ["todo", "Todo"]]
+          .map(([k, label]) => `<button type="button" class="hevy-range-btn ${progressRange === k ? "is-on" : ""}" data-range="${k}">${label}</button>`).join("")}
+      </div>
+      <div class="stat-grid">
+        <div class="stat-pill"><div class="label">Entrenos</div><div class="value">${summary.sessions}</div>
+          <div class="text-muted" style="font-size:0.75rem">+ ${summary.cardioSessions} cardio</div></div>
+        <div class="stat-pill"><div class="label">Volumen</div><div class="value accent">${escapeHtml(fmtWeightUnit(summary.volume, unit))}</div>
+          <div class="text-muted" style="font-size:0.75rem">${summary.sets} series efectivas</div></div>
+        <div class="stat-pill"><div class="label">Constancia</div><div class="value">${streak.streak} sem.</div>
+          <div class="text-muted" style="font-size:0.75rem">racha con 3+ entrenos · esta semana ${streak.thisWeek}</div></div>
+        <div class="stat-pill"><div class="label">Tiempo</div><div class="value">${escapeHtml(fmtDuration(summary.durationMs))}</div>
+          <div class="text-muted" style="font-size:0.75rem">en el rango elegido</div></div>
+      </div>
+
+      <p class="section-label" style="margin-top:16px">Volumen por entreno (${unit})</p>
+      <div class="weekly-volume-card">${barChartHtml(volumePoints, unit)}</div>
+      <p class="section-label" style="margin-top:16px">Sesiones por semana · últimas 12</p>
+      <div class="weekly-volume-card">${barChartHtml(weekPoints, "sesiones")}</div>
+      <p class="section-label" style="margin-top:16px">Duración por entreno (min)</p>
+      <div class="weekly-volume-card">${barChartHtml(durationPoints, "min")}</div>
+      <p class="section-label" style="margin-top:16px">Peso corporal (kg)</p>
+      <div class="weekly-volume-card">${bwPoints.length ? renderSvgLineChart(bwPoints, 340, 160, "kg") : `<p class="text-muted" style="font-size:0.85rem">Sin peso registrado en este rango. Se apunta en Hoy.</p>`}</div>
+
+      <p class="section-label" style="margin-top:16px">Series por grupo y distribución</p>
+      <div class="weekly-volume-card">${muscleBarsHtml(summary.muscles)}</div>
+      <p class="section-label" style="margin-top:16px">Mapa muscular · 7 días</p>
+      <div class="weekly-volume-card">${muscleMapHtml()}</div>
+
+      <p class="section-label" style="margin-top:16px">Rendimiento por ejercicio</p>
+      <div class="weekly-volume-card pyramid-card">
+        <label class="coach-field"><span>Ejercicio</span>
+          <select id="progress-exercise" class="coach-select" style="width:100%">${exerciseOptions(perfId)}</select></label>
+        ${perf ? `
+          <p class="pyramid-line"><strong>${escapeHtml(perf.name)}</strong> · ${escapeHtml(perf.muscle)} · ${perf.sessions.length} sesiones · ${perf.totalSets} series</p>
+          <p class="pyramid-line">Mejor serie: ${perf.bestSet ? `${escapeHtml(fmtWeightUnit(perf.bestSet.weight, unit))}×${perf.bestSet.reps} · 1RM est. ${escapeHtml(fmtWeightUnit(perf.bestSet.est1RM, unit))} (${escapeHtml(fmtDateShort(perf.bestSet.date))})` : "sin marca aún"}</p>
+          <p class="pyramid-line">Peso máximo: ${escapeHtml(fmtWeightUnit(perf.maxWeight, unit))} · 1RM estimado: ${escapeHtml(fmtWeightUnit(perf.max1RM, unit))} · Volumen total: ${escapeHtml(fmtWeightUnit(perf.totalVolume, unit))}</p>
+          ${perfPoints.length ? renderSvgLineChart(perfPoints, 340, 160, unit) : `<p class="text-muted" style="font-size:0.85rem">Sin sesiones con este ejercicio todavía.</p>`}
+          ${perf.sessions.slice(-8).reverse().map((s) => `<p class="pyramid-line">${escapeHtml(fmtDateShort(s.date))} · ${escapeHtml(s.routineName || "")}: ${(s.sets || []).filter((x) => x.type !== "warmup").map((x) => `${escapeHtml(fmtWeightUnit(x.weight, unit))}×${x.reps}${x.isPR ? " 🏆" : ""}`).join(", ")}</p>`).join("")}
+        ` : `<p class="text-muted">Sin ejercicios todavía.</p>`}
+      </div>
+
+      <p class="section-label" style="margin-top:16px">Comparar dos ejercicios</p>
+      <div class="weekly-volume-card pyramid-card">
+        <div class="coach-row">
+          <label class="coach-field" style="flex:1 1 150px"><span>Ejercicio A</span>
+            <select id="compare-ex-a" class="coach-select" style="width:100%">${exerciseOptions(cmpA)}</select></label>
+          <label class="coach-field" style="flex:1 1 150px"><span>Ejercicio B</span>
+            <select id="compare-ex-b" class="coach-select" style="width:100%">${exerciseOptions(cmpB)}</select></label>
+        </div>
+        ${perfA && perfB ? `<div class="compare-grid">
+          ${[perfA, perfB].map((p) => `<div><p class="pyramid-line"><strong>${escapeHtml(p.name)}</strong></p>
+            <p class="pyramid-line">${p.sessions.length} sesiones · ${p.totalSets} series</p>
+            <p class="pyramid-line">1RM est. ${escapeHtml(fmtWeightUnit(p.max1RM, unit))}</p>
+            <p class="pyramid-line">Máximo ${escapeHtml(fmtWeightUnit(p.maxWeight, unit))}</p>
+            <p class="pyramid-line">Volumen ${escapeHtml(fmtWeightUnit(p.totalVolume, unit))}</p></div>`).join("")}
+        </div>` : ""}
+      </div>
+
+      <p class="section-label" style="margin-top:16px">Medidas corporales · 14</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line text-muted">Rápido y opcional: rellena solo lo que midas hoy. El peso corporal va aparte, en Hoy.</p>
+        <div class="measure-grid">
+          ${HEVY_MEASURE_FIELDS.map(([k, label, u]) => `<label class="coach-field"><span>${label} (${u})</span>
+            <input type="text" inputmode="decimal" class="coach-ref measure-input" data-k="${k}"
+              value="${lastMeasure && lastMeasure.date === localDateKey() && lastMeasure.values[k] != null ? escapeHtml(String(lastMeasure.values[k]).replace(".", ",")) : ""}"
+              placeholder="${lastMeasure && lastMeasure.values[k] != null ? escapeHtml(fmtWeight(lastMeasure.values[k])) : "—"}"
+              aria-label="${label} en ${u}" /></label>`).join("")}
+        </div>
+        <div class="coach-row">
+          <button type="button" class="btn btn-primary btn-sm coach-btn" id="measure-save">Guardar medidas de hoy</button>
+          <label class="coach-field"><span>Gráfica de</span>
+            <select id="measure-field" class="coach-select">
+              ${HEVY_MEASURE_FIELDS.map(([k, label]) => `<option value="${k}" ${k === measureField ? "selected" : ""}>${label}</option>`).join("")}
+            </select></label>
+        </div>
+        ${measurePoints.length ? renderSvgLineChart(measurePoints, 340, 160, "") : `<p class="text-muted" style="font-size:0.85rem">Sin medidas de este campo todavía.</p>`}
+        ${measures.slice(-6).reverse().map((m) => `<p class="pyramid-line">${escapeHtml(m.date)}: ${HEVY_MEASURE_FIELDS.filter(([k]) => m.values[k] != null).map(([k, label, u]) => `${label} ${escapeHtml(fmtWeight(m.values[k]))}${u}`).join(" · ")}</p>`).join("")}
+      </div>
+
+      <p class="section-label" style="margin-top:16px">Fotos de progreso · solo en tu móvil</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line text-muted">Se comprimen antes de guardarse (máximo ${HEVY_PHOTO_MAX_COUNT}) y van en tu copia de seguridad. No se suben a ningún servidor. Si no cabe, te aviso y tu entreno no se toca.</p>
+        <div class="coach-row">
+          <label class="btn btn-ghost btn-sm coach-btn" style="display:inline-flex;align-items:center;cursor:pointer">📸 Añadir foto
+            <input type="file" id="progress-photo" accept="image/*" style="display:none" /></label>
+          <span class="pyramid-line">${photos.length} foto${photos.length === 1 ? "" : "s"} guardada${photos.length === 1 ? "" : "s"}</span>
+        </div>
+        ${photos.length ? `
+          <div class="coach-row">
+            <label class="coach-field" style="flex:1 1 140px"><span>Antes</span>
+              <select id="photo-a" class="coach-select" style="width:100%">${photoOptions(photoA)}</select></label>
+            <label class="coach-field" style="flex:1 1 140px"><span>Después</span>
+              <select id="photo-b" class="coach-select" style="width:100%">${photoOptions(photoB)}</select></label>
+          </div>
+          <div class="photo-compare">
+            ${[photoA, photoB].filter(Boolean).map((p) => `<figure>
+              <img src="${p.dataUrl}" alt="Foto de progreso del ${escapeHtml(p.date)}" />
+              <figcaption>${escapeHtml(p.date)}${p.note ? " · " + escapeHtml(p.note) : ""}</figcaption>
+              <button type="button" class="btn btn-ghost btn-sm photo-delete" data-id="${escapeHtml(p.id)}">Borrar</button>
+            </figure>`).join("")}
+          </div>` : `<p class="text-muted" style="font-size:0.85rem">Sin fotos todavía.</p>`}
+      </div>
+
+      <p class="section-label" style="margin-top:16px">Reporte mensual y resumen anual</p>
+      ${periodReportHtml("Este mes", monthSummary, unit)}
+      ${periodReportHtml(`Resumen ${now.getFullYear()}`, yearSummary, unit)}
+      <p class="section-label" style="margin-top:16px">Comparar periodos</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line"><strong>Este mes frente al anterior</strong></p>
+        ${compareLine("Entrenos", monthSummary.sessions, prevMonthSummary.sessions, (n) => String(n))}
+        ${compareLine("Volumen", monthSummary.volume, prevMonthSummary.volume, (n) => fmtWeightUnit(n, unit))}
+        ${compareLine("Series", monthSummary.sets, prevMonthSummary.sets, (n) => String(n))}
+        <p class="pyramid-line"><strong>${now.getFullYear()} frente a ${now.getFullYear() - 1}</strong></p>
+        ${compareLine("Entrenos", yearSummary.sessions, prevYearSummary.sessions, (n) => String(n))}
+        ${compareLine("Volumen", yearSummary.volume, prevYearSummary.volume, (n) => fmtWeightUnit(n, unit))}
+        ${compareLine("Series", yearSummary.sets, prevYearSummary.sets, (n) => String(n))}
+      </div>
+
+      <p class="section-label" style="margin-top:16px">Compartir último entreno</p>
+      <div class="weekly-volume-card pyramid-card">
+        ${lastWorkout ? `<p class="pyramid-line"><strong>${escapeHtml(lastWorkout.routineName)}</strong> · ${escapeHtml(fmtDateShort(lastWorkout.finishedAt))}</p>
+        <div class="coach-row">
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="share-workout-text">Compartir texto</button>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="share-workout-image">Descargar imagen</button>
+        </div>` : `<p class="text-muted">Sin entrenos guardados todavía.</p>`}
+      </div>
+    `;
+
+    $$(".hevy-range-btn", main).forEach((btn) => {
+      btn.onclick = () => { progressRange = btn.dataset.range; render(); };
+    });
+    const exSel = $("#progress-exercise", main);
+    if (exSel) exSel.onchange = () => { progressExerciseId = exSel.value; render(); };
+    const cmpASel = $("#compare-ex-a", main);
+    if (cmpASel) cmpASel.onchange = () => { compareExerciseA = cmpASel.value; render(); };
+    const cmpBSel = $("#compare-ex-b", main);
+    if (cmpBSel) cmpBSel.onchange = () => { compareExerciseB = cmpBSel.value; render(); };
+    const measureSave = $("#measure-save", main);
+    if (measureSave) measureSave.onclick = () => {
+      const values = {};
+      $$(".measure-input", main).forEach((input) => {
+        const v = parseWeight(input.value);
+        if (v != null && v > 0 && v <= 400) values[input.dataset.k] = Math.round(v * 10) / 10;
+      });
+      if (!Object.keys(values).length) { toast("Pon al menos una medida"); return; }
+      const h = hevyData();
+      const prev = h.measures;
+      h.measures = [...prev.filter((m) => m.date !== localDateKey()),
+        { date: localDateKey(), values }].sort((a, b) => a.date.localeCompare(b.date));
+      if (!saveStore()) { h.measures = prev; return; }
+      toast("Medidas guardadas ✓");
+      render();
+    };
+    const measureFieldSel = $("#measure-field", main);
+    if (measureFieldSel) measureFieldSel.onchange = () => {
+      progressMeasureField = measureFieldSel.value; render();
+    };
+    const photoInput = $("#progress-photo", main);
+    if (photoInput) photoInput.onchange = () => addProgressPhoto(photoInput.files && photoInput.files[0]);
+    const photoASel = $("#photo-a", main);
+    if (photoASel) photoASel.onchange = () => { comparePhotoA = photoASel.value; render(); };
+    const photoBSel = $("#photo-b", main);
+    if (photoBSel) photoBSel.onchange = () => { comparePhotoB = photoBSel.value; render(); };
+    $$(".photo-delete", main).forEach((btn) => {
+      btn.onclick = () => {
+        if (!confirm("¿Borrar esta foto de progreso?")) return;
+        const h = hevyData();
+        const prev = h.photos;
+        h.photos = prev.filter((p) => p.id !== btn.dataset.id);
+        if (!saveStore()) { h.photos = prev; return; }
+        toast("Foto borrada");
+        render();
+      };
+    });
+    const shareText = $("#share-workout-text", main);
+    if (shareText && lastWorkout) shareText.onclick = async () => {
+      const result = await copyOrShareText("Entreno", workoutShareText(lastWorkout, unit));
+      if (result === "copiado") toast("Resumen copiado ✓");
+      else if (!result) {
+        downloadTextFile("entreno-gus-fitness.txt", workoutShareText(lastWorkout, unit));
+        toast("Resumen descargado ✓");
+      }
+    };
+    const shareImage = $("#share-workout-image", main);
+    if (shareImage && lastWorkout) shareImage.onclick = () => downloadWorkoutImage(lastWorkout, unit);
+  }
+  // Foto comprimida en el propio móvil: lienzo a 720px y JPEG; si aún
+  // pesa demasiado se baja tamaño/calidad. Nunca bloquea el entreno:
+  // si no cabe en el almacenamiento, se deshace solo la foto.
+  function addProgressPhoto(file) {
+    if (!file) return;
+    const h = hevyData();
+    if (h.photos.length >= HEVY_PHOTO_MAX_COUNT) {
+      toast(`Máximo ${HEVY_PHOTO_MAX_COUNT} fotos: borra una antes de añadir otra`);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); toast("No se pudo leer esa foto"); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const attempts = [[720, 0.72], [540, 0.62], [400, 0.52], [320, 0.45]];
+      let dataUrl = null;
+      for (const [maxSide, quality] of attempts) {
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight, 1));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (dataUrl.length <= HEVY_PHOTO_MAX_CHARS) break;
+      }
+      if (!dataUrl || dataUrl.length > HEVY_PHOTO_MAX_CHARS) {
+        toast("Esa foto no cabe comprimida; prueba con otra");
+        return;
+      }
+      const prev = h.photos;
+      h.photos = [...prev, { id: "foto-" + saneUid(), date: localDateKey(),
+        note: "", dataUrl }].sort((a, b) => a.date.localeCompare(b.date));
+      if (!saveStore()) {
+        h.photos = prev;
+        toast("⚠️ No cabe en el almacenamiento: foto no guardada, tu entreno intacto", { error: true });
+        return;
+      }
+      toast("Foto guardada en tu móvil ✓");
+      render();
+    };
+    img.src = url;
+  }
+  function downloadWorkoutImage(h, unit) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#0f0f12";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#007aff";
+    ctx.fillRect(0, 0, canvas.width, 18);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 64px -apple-system, sans-serif";
+    ctx.fillText("🏋️ " + (h.routineName || "Entreno"), 64, 130, 952);
+    ctx.font = "500 40px -apple-system, sans-serif";
+    ctx.fillStyle = "#a1a1aa";
+    ctx.fillText(fmtDateShort(h.finishedAt), 64, 195);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 46px -apple-system, sans-serif";
+    const lines = workoutShareText(h, unit).split("\n").slice(1, 18);
+    lines.forEach((line, i) => ctx.fillText(line, 64, 300 + i * 62, 952));
+    ctx.fillStyle = "#007aff";
+    ctx.font = "800 44px -apple-system, sans-serif";
+    ctx.fillText("Gus Fitness", 64, 1260);
+    canvas.toBlob((blob) => {
+      if (!blob) { toast("No se pudo crear la imagen"); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "entreno-gus-fitness.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast("Imagen descargada ✓");
+    }, "image/png");
+  }
+  function startCustomRoutine(routineId) {
+    const routine = hevyData().customRoutines.find((r) => r.id === routineId);
+    if (!routine || !routine.exercises.length) {
+      toast("Esa rutina propia no tiene ejercicios todavía");
+      return;
+    }
+    if (store.activeSession && store.activeSession.routineId !== routineId) {
+      if (!confirm("Ya hay un entreno en curso. ¿Descartarlo y empezar este?")) return;
+    }
+    if (!store.activeSession || store.activeSession.routineId !== routineId) {
+      const exercises = {};
+      for (const ex of routine.exercises) exercises[ex.id] = buildInitialExerciseData(ex);
+      const nowIso = new Date().toISOString();
+      store.activeSession = {
+        routineId, routineName: routine.name, startedAt: nowIso,
+        resumedAt: nowIso, durationBaseMs: 0, lastSeenAt: nowIso,
+        exercises, exerciseList: routine.exercises.map((e) => ({ ...e })),
+        currentExId: routine.exercises[0].id, notes: "",
+      };
+      if (!saveStore()) { store.activeSession = null; return; }
+    } else {
+      resumeSessionClock(store.activeSession);
+      saveStore();
+    }
+    selectedRoutineId = routineId;
+    selectedProgramId = null;
+    selectedWeekId = null;
+    selectedExerciseId = store.activeSession.currentExId;
+    scrollToCurrentOnRender = true;
+    requestScreenWakeLock();
+    view = "session";
+    tab = "entreno";
+    render();
+  }
+  function customRoutinesHtml(active) {
+    const h = hevyData();
+    const groups = [{ id: null, name: "Mis rutinas" },
+      ...h.folders.map((f) => ({ id: f.id, name: "📁 " + f.name }))];
+    let html = `<p class="section-label" style="margin-top:16px">Rutinas propias y carpetas</p>`;
+    for (const group of groups) {
+      const list = h.customRoutines.filter((r) => (r.folderId || null) === group.id);
+      if (!list.length && group.id) continue;
+      if (h.folders.length) html += `<p class="section-label">${escapeHtml(group.name)}</p>`;
+      html += list.map((r) => {
+        const isActive = active && active.routineId === r.id;
+        return `<div class="card routine-card custom-routine-card" data-id="${escapeHtml(r.id)}">
+          <div class="card-row"><div class="card-icon">📋</div>
+          <div class="card-body"><h3>${escapeHtml(r.name)} ${isActive ? `<span class="badge">En curso</span>` : ""}</h3>
+          <p>${r.exercises.length} ejercicios · ${r.exercises.reduce((a, e) => a + (e.sets || 3), 0)} series</p></div>
+          <button type="button" class="btn btn-ghost btn-sm custom-routine-edit" data-id="${escapeHtml(r.id)}">Editar</button>
+          </div></div>`;
+      }).join("");
+    }
+    if (!h.customRoutines.length) {
+      html += `<p class="text-muted" style="font-size:0.85rem;margin-bottom:12px">Aún no tienes rutinas propias. Crea una en Biblioteca sin tocar las oficiales.</p>`;
+    }
+    html += `<div class="card card-clickable" id="btn-biblioteca">
+      <div class="card-row"><div class="card-icon">📚</div>
+      <div class="card-body"><h3>Biblioteca y rutinas propias</h3>
+      <p>Ejercicios, carpetas, crear/editar y compartir por código</p></div>
+      <span class="chevron">›</span></div></div>`;
+    return html;
+  }
+  function bindCustomRoutines(main) {
+    $$(".custom-routine-card", main).forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest(".custom-routine-edit")) return;
+        startCustomRoutine(el.dataset.id);
+      };
+    });
+    $$(".custom-routine-edit", main).forEach((btn) => {
+      btn.onclick = () => {
+        editingRoutineId = btn.dataset.id;
+        view = "biblioteca";
+        tab = "entreno";
+        render();
+      };
+    });
+    const bib = $("#btn-biblioteca", main);
+    if (bib) bib.onclick = () => { view = "biblioteca"; render(); };
+  }
+  function renderBiblioteca(main) {
+    setTopbar("Biblioteca", "Ejercicios y rutinas propias", {
+      back: () => { editingRoutineId = null; view = "entreno"; tab = "entreno"; render(); },
+    });
+    const h = hevyData();
+    const editing = h.customRoutines.find((r) => r.id === editingRoutineId) || null;
+    if (editing) { renderRoutineEditor(main, editing); return; }
+    const library = allLibraryExercises();
+    const q = libraryQuery.toLowerCase().trim();
+    const filtered = library.filter((e) =>
+      (!q || e.name.toLowerCase().includes(q) ||
+        classifyMuscle(e).toLowerCase().includes(q)) &&
+      (!libraryMuscle || classifyMuscle(e) === libraryMuscle)).slice(0, 80);
+    const muscles = [...new Set(library.map((e) => classifyMuscle(e)))].sort();
+    main.innerHTML = `
+      <p class="section-label">Biblioteca de ejercicios · ${library.length}</p>
+      <div class="search-input-wrap"><input type="text" id="library-search"
+        placeholder="Buscar por nombre o grupo…" value="${escapeHtml(libraryQuery)}" /></div>
+      <div class="coach-row" style="margin:10px 0">
+        <label class="coach-field"><span>Grupo</span>
+          <select id="library-muscle" class="coach-select">
+            <option value="">Todos</option>
+            ${muscles.map((m) => `<option value="${escapeHtml(m)}" ${m === libraryMuscle ? "selected" : ""}>${escapeHtml(m)}</option>`).join("")}
+          </select></label>
+        <span class="pyramid-line text-muted">Toca un ejercicio para ver su rendimiento.</span>
+      </div>
+      <div class="substitute-list">
+        ${filtered.map((e) => `<button type="button" class="substitute-item-btn library-ex" data-id="${escapeHtml(e.id)}">
+          <div class="sub-info"><strong>${escapeHtml(e.name)}</strong>
+          <span class="badge-muscle">${escapeHtml(classifyMuscle(e))}</span>
+          <span class="badge-muscle">${e.source === "propio" ? "propio" : e.source === "historial" ? "historial" : "rutina"}</span>
+          ${e.logType && e.logType !== "peso-reps" ? `<span class="badge-muscle">${escapeHtml(e.logType)}</span>` : ""}</div>
+          <span class="chevron">›</span></button>`).join("") ||
+          `<p class="empty-state">Nada con esa búsqueda.</p>`}
+      </div>
+      ${filtered.length >= 80 ? `<p class="text-muted" style="font-size:0.8rem">Mostrando 80: afina la búsqueda.</p>` : ""}
+
+      <p class="section-label" style="margin-top:18px">Ejercicio propio · sin límite</p>
+      <div class="weekly-volume-card pyramid-card">
+        <label class="coach-field"><span>Nombre</span>
+          <input type="text" id="custom-ex-name" class="coach-select" placeholder="Ej. Press en máquina convergente" /></label>
+        <div class="coach-row">
+          <label class="coach-field"><span>Grupo muscular</span>
+            <select id="custom-ex-muscle" class="coach-select">
+              ${["Pecho", "Espalda", "Hombros", "Bíceps", "Tríceps", "Cuádriceps", "Isquios / Glúteo", "Core / Abdomen", "Gemelos", "Antebrazos", "Cardio", "Otros"]
+                .map((m) => `<option value="${m}">${m}</option>`).join("")}
+            </select></label>
+          <label class="coach-field"><span>Registro</span>
+            <select id="custom-ex-type" class="coach-select">
+              <option value="peso-reps">Peso × reps</option>
+              <option value="reps">Solo reps</option>
+              <option value="tiempo">Tiempo (seg en reps)</option>
+              <option value="distancia">Distancia (m en reps)</option>
+            </select></label>
+        </div>
+        <label class="coach-field"><span>Nota (opcional)</span>
+          <input type="text" id="custom-ex-notes" class="coach-select" placeholder="Agarre, máquina, recorrido…" /></label>
+        <button type="button" class="btn btn-primary btn-sm coach-btn" id="custom-ex-save">Crear ejercicio propio</button>
+        ${h.customExercises.length ? `<p class="pyramid-line"><strong>Tus ejercicios propios (${h.customExercises.length})</strong></p>` +
+          h.customExercises.map((e) => `<p class="pyramid-line">• ${escapeHtml(e.name)} · ${escapeHtml(classifyMuscle(e))} · ${escapeHtml(e.logType)}
+            <button type="button" class="btn btn-ghost btn-sm custom-ex-delete" data-id="${escapeHtml(e.id)}">Borrar</button></p>`).join("") : ""}
+      </div>
+
+      <p class="section-label" style="margin-top:18px">Carpetas y rutinas propias</p>
+      <div class="weekly-volume-card pyramid-card">
+        <div class="coach-row">
+          <label class="coach-field" style="flex:1 1 160px"><span>Nueva carpeta</span>
+            <input type="text" id="folder-name" class="coach-select" placeholder="Ej. Empuje/tirón" /></label>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="folder-save">Crear carpeta</button>
+        </div>
+        ${h.folders.map((f) => `<p class="pyramid-line">📁 ${escapeHtml(f.name)}
+          <button type="button" class="btn btn-ghost btn-sm folder-rename" data-id="${escapeHtml(f.id)}">Renombrar</button>
+          <button type="button" class="btn btn-ghost btn-sm folder-delete" data-id="${escapeHtml(f.id)}">Borrar</button></p>`).join("")}
+        <div class="coach-row">
+          <label class="coach-field" style="flex:1 1 160px"><span>Nueva rutina propia</span>
+            <input type="text" id="routine-name" class="coach-select" placeholder="Ej. Torso A" /></label>
+          <label class="coach-field"><span>Carpeta</span>
+            <select id="routine-folder" class="coach-select">
+              <option value="">Sin carpeta</option>
+              ${h.folders.map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join("")}
+            </select></label>
+          <button type="button" class="btn btn-primary btn-sm coach-btn" id="routine-save">Crear y editar</button>
+        </div>
+        <p class="pyramid-line text-muted">Las rutinas oficiales no se tocan ni cambian de id. Lo propio vive aparte, en tu móvil y en tu copia.</p>
+      </div>
+      ${customRoutinesHtml(store.activeSession)}
+
+      <p class="section-label" style="margin-top:18px">Importar rutina por código</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line text-muted">Pega un código GUSFITNESS-RUTINA:… No se sube nada a ningún sitio: el código lleva la rutina dentro.</p>
+        <textarea id="routine-import-code" class="hevy-pinned-input" rows="3" placeholder="GUSFITNESS-RUTINA:…"></textarea>
+        <button type="button" class="btn btn-primary btn-sm coach-btn" id="routine-import">Importar como rutina propia</button>
+      </div>
+    `;
+    const search = $("#library-search", main);
+    search.addEventListener("input", () => {
+      libraryQuery = search.value;
+      const pos = search.selectionStart;
+      render();
+      const again = $("#library-search");
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    });
+    $("#library-muscle", main).onchange = (e) => { libraryMuscle = e.target.value; render(); };
+    $$(".library-ex", main).forEach((btn) => {
+      btn.onclick = () => {
+        progressExerciseId = btn.dataset.id;
+        view = "progreso";
+        render();
+      };
+    });
+    $("#custom-ex-save", main).onclick = () => {
+      const name = $("#custom-ex-name", main).value.trim();
+      if (!name) { toast("Pon un nombre al ejercicio"); return; }
+      const id = "propio-" + freeExerciseId(name).replace(/^libre-/, "") + "-" + saneUid().slice(-4);
+      h.customExercises.push({ id, name,
+        muscle: $("#custom-ex-muscle", main).value,
+        logType: $("#custom-ex-type", main).value,
+        notes: $("#custom-ex-notes", main).value.trim() });
+      if (!saveStore()) { h.customExercises.pop(); return; }
+      toast("Ejercicio propio creado ✓");
+      render();
+    };
+    $$(".custom-ex-delete", main).forEach((btn) => {
+      btn.onclick = () => {
+        if (!confirm("¿Borrar este ejercicio propio? Tu historial no se borra.")) return;
+        h.customExercises = h.customExercises.filter((e) => e.id !== btn.dataset.id);
+        saveStore();
+        render();
+      };
+    });
+    $("#folder-save", main).onclick = () => {
+      const name = $("#folder-name", main).value.trim();
+      if (!name) { toast("Pon un nombre a la carpeta"); return; }
+      h.folders.push({ id: "carpeta-" + saneUid(), name });
+      if (!saveStore()) { h.folders.pop(); return; }
+      render();
+    };
+    $$(".folder-rename", main).forEach((btn) => {
+      btn.onclick = () => {
+        const folder = h.folders.find((f) => f.id === btn.dataset.id);
+        const name = prompt("Nombre de la carpeta", folder ? folder.name : "");
+        if (!name || !name.trim()) return;
+        folder.name = name.trim();
+        saveStore();
+        render();
+      };
+    });
+    $$(".folder-delete", main).forEach((btn) => {
+      btn.onclick = () => {
+        if (!confirm("¿Borrar la carpeta? Sus rutinas se quedan sin carpeta.")) return;
+        h.folders = h.folders.filter((f) => f.id !== btn.dataset.id);
+        h.customRoutines.forEach((r) => { if (r.folderId === btn.dataset.id) r.folderId = null; });
+        saveStore();
+        render();
+      };
+    });
+    $("#routine-save", main).onclick = () => {
+      const name = $("#routine-name", main).value.trim();
+      if (!name) { toast("Pon un nombre a la rutina"); return; }
+      const routine = { id: "rutina-propia-" + saneUid(), name,
+        folderId: $("#routine-folder", main).value || null, notes: "", exercises: [] };
+      h.customRoutines.push(routine);
+      if (!saveStore()) { h.customRoutines.pop(); return; }
+      editingRoutineId = routine.id;
+      render();
+    };
+    bindCustomRoutines(main);
+    $("#routine-import", main).onclick = () => {
+      const decoded = decodeRoutineShare($("#routine-import-code", main).value);
+      if (!decoded) { toast("Ese código no es una rutina válida"); return; }
+      const routine = { id: "rutina-propia-" + saneUid(), name: decoded.name,
+        folderId: null, notes: decoded.notes, exercises: decoded.exercises };
+      h.customRoutines.push(routine);
+      if (!saveStore()) { h.customRoutines.pop(); return; }
+      toast(`Rutina «${routine.name}» importada ✓`);
+      editingRoutineId = routine.id;
+      render();
+    };
+  }
+  function renderRoutineEditor(main, routine) {
+    const h = hevyData();
+    setTopbar("Editar rutina", routine.name, {
+      back: () => { editingRoutineId = null; render(); },
+    });
+    const library = allLibraryExercises();
+    main.innerHTML = `
+      <button type="button" class="btn btn-ghost btn-block" id="editor-back" style="margin-bottom:14px">‹ Biblioteca</button>
+      <div class="weekly-volume-card pyramid-card">
+        <label class="coach-field"><span>Nombre</span>
+          <input type="text" id="editor-name" class="coach-select" value="${escapeHtml(routine.name)}" /></label>
+        <div class="coach-row">
+          <label class="coach-field"><span>Carpeta</span>
+            <select id="editor-folder" class="coach-select">
+              <option value="">Sin carpeta</option>
+              ${h.folders.map((f) => `<option value="${escapeHtml(f.id)}" ${f.id === routine.folderId ? "selected" : ""}>${escapeHtml(f.name)}</option>`).join("")}
+            </select></label>
+          <button type="button" class="btn btn-primary btn-sm coach-btn" id="editor-start">▶ Empezar entreno</button>
+        </div>
+        <label class="coach-field"><span>Nota de la rutina</span>
+          <input type="text" id="editor-notes" class="coach-select" value="${escapeHtml(routine.notes || "")}" placeholder="Opcional" /></label>
+        <div class="coach-row">
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="editor-duplicate">Duplicar</button>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="editor-share">Compartir por código</button>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="editor-download">Descargar código</button>
+          <button type="button" class="btn btn-ghost btn-sm coach-btn" id="editor-delete">Borrar rutina</button>
+        </div>
+        <p class="pyramid-line text-muted">Se guarda solo al cambiar. Descanso, nota y superserie (misma letra en ejercicios seguidos) se ajustan por ejercicio.</p>
+      </div>
+      <p class="section-label" style="margin-top:16px">Ejercicios · ${routine.exercises.length}</p>
+      ${routine.exercises.map((ex, idx) => `
+        <div class="weekly-volume-card pyramid-card editor-ex" data-idx="${idx}">
+          <p class="pyramid-line"><strong>${idx + 1}. ${escapeHtml(ex.name)}</strong> · ${escapeHtml(classifyMuscle(ex))}${ex.logType && ex.logType !== "peso-reps" ? " · " + escapeHtml(ex.logType) : ""}</p>
+          <div class="coach-row">
+            <label class="coach-field"><span>Series</span>
+              <input type="number" min="1" max="20" class="coach-ref editor-sets" value="${ex.sets || 3}" /></label>
+            <label class="coach-field"><span>Reps mín</span>
+              <input type="number" min="0" max="200" class="coach-ref editor-repsmin" value="${ex.repsMin != null ? ex.repsMin : 8}" /></label>
+            <label class="coach-field"><span>Reps máx</span>
+              <input type="number" min="0" max="200" class="coach-ref editor-repsmax" value="${ex.repsMax != null ? ex.repsMax : 12}" /></label>
+            <label class="coach-field"><span>Descanso (s)</span>
+              <input type="number" min="5" max="600" step="5" class="coach-ref editor-rest" value="${ex.restSecs || 90}" /></label>
+            <label class="coach-field"><span>Superserie</span>
+              <input type="text" maxlength="2" class="coach-ref editor-superset" value="${escapeHtml(ex.superset || "")}" placeholder="A" /></label>
+          </div>
+          <label class="coach-field"><span>Nota del ejercicio</span>
+            <input type="text" class="coach-select editor-ex-notes" value="${escapeHtml(ex.notes || "")}" placeholder="Opcional" /></label>
+          <div class="coach-row">
+            <button type="button" class="btn btn-ghost btn-sm coach-btn editor-up" ${idx === 0 ? "disabled" : ""}>↑ Subir</button>
+            <button type="button" class="btn btn-ghost btn-sm coach-btn editor-down" ${idx === routine.exercises.length - 1 ? "disabled" : ""}>↓ Bajar</button>
+            <button type="button" class="btn btn-ghost btn-sm coach-btn editor-remove">Quitar</button>
+          </div>
+        </div>`).join("") || `<p class="text-muted">Sin ejercicios: añade el primero abajo.</p>`}
+      <p class="section-label" style="margin-top:16px">Añadir ejercicio</p>
+      <div class="weekly-volume-card pyramid-card">
+        <div class="search-input-wrap"><input type="text" id="editor-search"
+          placeholder="Buscar en la biblioteca…" value="${escapeHtml(editorQuery)}" /></div>
+        <div class="substitute-list" id="editor-list"></div>
+      </div>
+    `;
+    const save = () => saveStore();
+    $("#editor-back", main).onclick = () => { editingRoutineId = null; render(); };
+    $("#editor-name", main).onchange = (e) => {
+      routine.name = e.target.value.trim() || routine.name;
+      e.target.value = routine.name;
+      save();
+    };
+    $("#editor-folder", main).onchange = (e) => { routine.folderId = e.target.value || null; save(); };
+    $("#editor-notes", main).onchange = (e) => { routine.notes = e.target.value; save(); };
+    $("#editor-start", main).onclick = () => startCustomRoutine(routine.id);
+    $("#editor-duplicate", main).onclick = () => {
+      const copy = JSON.parse(JSON.stringify(routine));
+      copy.id = "rutina-propia-" + saneUid();
+      copy.name = routine.name + " (copia)";
+      h.customRoutines.push(copy);
+      if (!saveStore()) { h.customRoutines.pop(); return; }
+      editingRoutineId = copy.id;
+      toast("Rutina duplicada ✓");
+      render();
+    };
+    $("#editor-share", main).onclick = async () => {
+      const code = encodeRoutineShare(routine);
+      const result = await copyOrShareText("Rutina " + routine.name, code);
+      if (result === "copiado") toast("Código de rutina copiado ✓");
+      else if (!result) { downloadTextFile("rutina-gus-fitness.txt", code); toast("Código descargado ✓"); }
+    };
+    $("#editor-download", main).onclick = () => {
+      downloadTextFile("rutina-gus-fitness.txt", encodeRoutineShare(routine));
+      toast("Código descargado ✓");
+    };
+    $("#editor-delete", main).onclick = () => {
+      if (!confirm(`¿Borrar la rutina propia «${routine.name}»? Tu historial no se borra.`)) return;
+      h.customRoutines = h.customRoutines.filter((r) => r.id !== routine.id);
+      editingRoutineId = null;
+      saveStore();
+      toast("Rutina borrada");
+      render();
+    };
+    $$(".editor-ex", main).forEach((card) => {
+      const idx = Number(card.dataset.idx);
+      const ex = routine.exercises[idx];
+      const num = (sel, key, min, max) => {
+        const input = $(sel, card);
+        if (input) input.onchange = () => {
+          const v = Math.max(min, Math.min(max, Number(input.value) || min));
+          ex[key] = v;
+          input.value = v;
+          if (key === "repsMin" || key === "repsMax") {
+            ex.targetReps = `${ex.sets || 3}x${ex.repsMin}-${ex.repsMax}`;
+          }
+          if (key === "sets") ex.targetReps = `${ex.sets}x${ex.repsMin != null ? ex.repsMin : 8}-${ex.repsMax != null ? ex.repsMax : 12}`;
+          save();
+        };
+      };
+      num(".editor-sets", "sets", 1, 20);
+      num(".editor-repsmin", "repsMin", 0, 200);
+      num(".editor-repsmax", "repsMax", 0, 200);
+      num(".editor-rest", "restSecs", 5, 600);
+      const ss = $(".editor-superset", card);
+      if (ss) ss.onchange = () => {
+        const v = ss.value.trim().toUpperCase().slice(0, 2);
+        if (v) ex.superset = v; else delete ex.superset;
+        ss.value = v;
+        save();
+      };
+      const notes = $(".editor-ex-notes", card);
+      if (notes) notes.onchange = () => { ex.notes = notes.value; save(); };
+      const up = $(".editor-up", card);
+      if (up) up.onclick = () => {
+        [routine.exercises[idx - 1], routine.exercises[idx]] =
+          [routine.exercises[idx], routine.exercises[idx - 1]];
+        save(); render();
+      };
+      const down = $(".editor-down", card);
+      if (down) down.onclick = () => {
+        [routine.exercises[idx + 1], routine.exercises[idx]] =
+          [routine.exercises[idx], routine.exercises[idx + 1]];
+        save(); render();
+      };
+      const remove = $(".editor-remove", card);
+      if (remove) remove.onclick = () => {
+        routine.exercises.splice(idx, 1);
+        save(); render();
+      };
+    });
+    const listEl = $("#editor-list", main);
+    const renderEditorList = () => {
+      const q = editorQuery.toLowerCase().trim();
+      const inRoutine = new Set(routine.exercises.map((e) => e.id));
+      const found = library.filter((e) => !inRoutine.has(e.id) &&
+        (!q || e.name.toLowerCase().includes(q) ||
+          classifyMuscle(e).toLowerCase().includes(q))).slice(0, 40);
+      listEl.innerHTML = found.map((e) => `<button type="button" class="substitute-item-btn editor-add" data-id="${escapeHtml(e.id)}">
+        <div class="sub-info"><strong>${escapeHtml(e.name)}</strong>
+        <span class="badge-muscle">${escapeHtml(classifyMuscle(e))}</span></div>
+        <span class="chevron">+</span></button>`).join("") ||
+        `<p class="empty-state">Nada con esa búsqueda (o ya está en la rutina).</p>`;
+      $$(".editor-add", listEl).forEach((btn) => {
+        btn.onclick = () => {
+          const base = libraryExerciseById(btn.dataset.id);
+          if (!base) return;
+          routine.exercises.push({
+            id: base.id, name: base.name, muscle: base.muscle || "",
+            sets: base.sets || 3, repsMin: base.repsMin != null ? base.repsMin : 8,
+            repsMax: base.repsMax != null ? base.repsMax : 12,
+            targetReps: base.targetReps || "3x8-12",
+            restSecs: base.restSecs || hevyData().settings.defaultRest,
+            notes: base.notes || "",
+            ...(base.logType ? { logType: base.logType } : {}),
+          });
+          save();
+          toast(`${base.name} añadido ✓`);
+          render();
+        };
+      });
+    };
+    renderEditorList();
+    const search = $("#editor-search", main);
+    search.addEventListener("input", () => {
+      editorQuery = search.value;
+      renderEditorList();
+    });
+  }
+  function renderAjustes(main) {
+    setTopbar("Ajustes", "Solo en tu móvil", {
+      back: () => { view = "hoy"; tab = "hoy"; render(); },
+    });
+    const h = hevyData();
+    const s = h.settings;
+    const toggle = (key, label, hint) => `
+      <label class="coach-check" style="display:flex;justify-content:space-between;width:100%">
+        <span><strong>${label}</strong><br/><span class="text-muted" style="font-size:0.8rem">${hint}</span></span>
+        <input type="checkbox" class="hevy-setting" data-k="${key}" ${s[key] ? "checked" : ""} />
+      </label>`;
+    main.innerHTML = `
+      <div class="weekly-volume-card pyramid-card">
+        <label class="coach-field"><span>Unidad en informes y compartir</span>
+          <select id="setting-unit" class="coach-select">
+            <option value="kg" ${s.unit === "kg" ? "selected" : ""}>Kilogramos (kg)</option>
+            <option value="lb" ${s.unit === "lb" ? "selected" : ""}>Libras (lb)</option>
+          </select></label>
+        <p class="pyramid-line text-muted">El registro en sesión sigue en kg para no romper tu historial ni tu regla de dos semanas; lb convierte Progreso y lo que compartes.</p>
+        <label class="coach-field"><span>Descanso por defecto (segundos)</span>
+          <input type="number" id="setting-rest" class="coach-ref" min="5" max="600" step="5" value="${s.defaultRest}" /></label>
+        ${toggle("autoRest", "Descanso automático", "Arranca al marcar una serie (no en mitad de superserie ni antes de la descendente).")}
+        ${toggle("sound", "Sonido de descanso", "Campana al terminar el descanso con la app abierta.")}
+        ${toggle("vibration", "Vibración", "Solo donde el móvil la permite; en iPhone Safari no vibra.")}
+        ${toggle("showRpe", "Columna RPE visible", "Ocultarla no borra los RPE ya guardados.")}
+      </div>
+      <p class="section-label" style="margin-top:16px">Entrenador adaptativo</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line">Tu Pirámide y tu Entrenador de Hoy ya ajustan volumen, mesociclo, señales, dolor y rotación con tus datos. No añado otro entrenador que te contradiga: subir peso sigue mandando tu regla de dos semanas al tope.</p>
+        <button type="button" class="btn btn-ghost btn-sm coach-btn" id="settings-hoy">Ver Pirámide y Entrenador en Hoy</button>
+      </div>
+      <p class="section-label" style="margin-top:16px">Lo que tu app personal no puede fingir</p>
+      <div class="weekly-volume-card pyramid-card">
+        <p class="pyramid-line">• <strong>Widgets, actividad en vivo y pantalla de bloqueo:</strong> una PWA en iPhone no puede ponerlos como una app nativa; el descanso suena con la app abierta y se suspende al bloquear (ya lo dejaste así).</p>
+        <p class="pyramid-line">• <strong>Frecuencia cardíaca Bluetooth:</strong> Safari en iPhone no deja conectar sensores Bluetooth desde la web; el cardio sigue con FC media a mano.</p>
+        <p class="pyramid-line">• <strong>Feed, perfiles, rankings, atletas, Descubrir y chat de coach:</strong> necesitan cuentas y un servidor de gente; tu app es personal y sin cuentas.</p>
+        <p class="pyramid-line">• <strong>Strava y conectores ChatGPT/Claude:</strong> serían conectar servicios de terceros con tus datos; no se conecta nada sin tu aprobación expresa.</p>
+        <p class="pyramid-line">• <strong>Compartir rutinas y entrenos:</strong> sí, por código/texto/imagen desde Biblioteca y Progreso, sin subir nada.</p>
+      </div>
+    `;
+    $("#setting-unit", main).onchange = (e) => { s.unit = e.target.value; saveStore(); toast("Unidad guardada ✓"); };
+    $("#setting-rest", main).onchange = (e) => {
+      const v = Math.max(5, Math.min(600, Number(e.target.value) || 90));
+      s.defaultRest = v;
+      e.target.value = v;
+      saveRestPref(v);
+      saveStore();
+      toast("Descanso por defecto guardado ✓");
+    };
+    $$(".hevy-setting", main).forEach((input) => {
+      input.onchange = () => {
+        s[input.dataset.k] = input.checked;
+        saveStore();
+        toast("Ajuste guardado ✓");
+      };
+    });
+    $("#settings-hoy", main).onclick = () => { view = "hoy"; tab = "hoy"; render(); };
+  }
   function renderComer(main) {
     setTopbar("Comer", "Elige opción y alimentos");
     foodPicker = null;
@@ -7790,9 +9791,10 @@
               const chips = (ex.sets || [])
                 .map((s) => {
                   const rir = s.rir != null ? ` RIR${escapeHtml(s.rir)}` : "";
+                  const rpe = s.rpe != null ? ` RPE${escapeHtml(s.rpe)}` : "";
                   const tag = s.type === "warmup" ? " [W]" : s.type === "drop" ? " [D]" : s.type === "failure" ? " [F]" : "";
                   const prTag = s.isPR ? " 🏆" : "";
-                  return `<span class="set-chip">${fmtWeight(s.weight)}×${escapeHtml(s.reps)}${rir}${tag}${prTag}</span>`;
+                  return `<span class="set-chip">${fmtWeight(s.weight)}×${escapeHtml(s.reps)}${rir}${rpe}${tag}${prTag}</span>`;
                 })
                 .join("");
               return `<div><strong style="color:inherit">${escapeHtml(ex.name)}</strong><br/>${chips}</div>`;
@@ -8148,8 +10150,10 @@
     // Sesión huérfana (su rutina ya no existe): conservar y avisar, nunca
     // borrar sin decir nada. Se puede descartar desde Hoy.
     if (
-      store.activeSession &&
-      !routines.some((r) => r.id === store.activeSession.routineId)
+      store.activeSession && !store.activeSession.isFree &&
+      !routines.some((r) => r.id === store.activeSession.routineId) &&
+      !((store.hevy && store.hevy.customRoutines) || [])
+        .some((r) => r.id === store.activeSession.routineId)
     ) {
       bootNotices.push(
         "⚠️ Tu entreno en curso es de una rutina que ya no existe. Lo he conservado; descártalo desde Hoy si ya no lo quieres."

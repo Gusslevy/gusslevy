@@ -39,14 +39,16 @@ const fns = [
   "repsTopForSet", "weightUpExcluded", "qualifyingWeights",
   "getWeightUpNotice", "initialWeightForExercise", "buildInitialExerciseData",
   "bestHistoric1RM", "checkSetPR", "recalculateExercisePRs",
-  "secondaryMuscles", "getWeeklyMuscleVolume", "getPyramidStats", "isSupersetFirst", "shouldStartRest",
+  "secondaryMuscles", "getWeeklyMuscleVolume", "getPyramidStats", "supersetBlock", "nextSupersetTarget", "isSupersetFirst", "shouldStartRest",
   "sanityCheckSet", "sessionDurationMs", "resumeSessionClock",
   "substituteExerciseInSession", "roundWeight", "suggestWeight",
+  "isPlainObject", "defaultHevySettings", "hevySettingsOf",
 ];
 const code = [
   "function getLast(id) { return store.lastByExercise[id] || null; }",
   extractConst("WEIGHT_UP_RECENCY_MS"),
   extractConst("SESSION_RESUME_GAP_MS"),
+  extractConst("SUPERSET_COLORS"),
   ...fns.map(extractFn),
   `;({ ${fns.join(", ")} });`,
 ].join("\n");
@@ -347,6 +349,7 @@ const code2 = [
   "function getLast(id) { return store.lastByExercise[id] || null; }",
   extractConst("WEIGHT_UP_RECENCY_MS"),
   extractConst("SESSION_RESUME_GAP_MS"),
+  extractConst("SUPERSET_COLORS"),
   ...fns2.map(extractFn),
   `;({ ${fns2.join(", ")} });`,
 ].join("\n");
