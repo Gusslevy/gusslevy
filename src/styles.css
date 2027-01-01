@@ -2565,3 +2565,36 @@ body { overflow: hidden; }
 .warmup-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.95rem; }
 .warmup-row .badge-sample.is-warmup { background: #d97706; color: #fff; width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.82rem; }
 .hevy-add-exercise-btn { margin: 4px 0 8px; min-height: 44px; }
+
+/* Hevy completo (2027-01-01): progreso, biblioteca, ajustes.
+   Misma paleta y tarjetas; sin rediseñar. */
+.hevy-range-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.hevy-range-btn { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #2c2c2e; background: #1c1c1e; color: #fff; font-family: inherit; font-weight: 650; cursor: pointer; }
+.hevy-range-btn.is-on { background: #007aff; border-color: #007aff; }
+.hevy-bars { display: flex; align-items: end; gap: 4px; height: 150px; overflow-x: auto; padding-top: 18px; }
+.hevy-bar-col { flex: 1 0 26px; display: flex; flex-direction: column; align-items: center; justify-content: end; height: 100%; gap: 4px; }
+.hevy-bar { width: 100%; max-width: 30px; background: #007aff; border-radius: 6px 6px 0 0; min-height: 3px; }
+.hevy-bar-val { font-size: 0.62rem; color: #e4e4e7; font-weight: 700; white-space: nowrap; }
+.hevy-bar-label { font-size: 0.6rem; color: #a1a1aa; white-space: nowrap; }
+.muscle-map { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.muscle-body { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.muscle-body p { margin: 0; text-align: center; font-weight: 700; font-size: 0.85rem; }
+.muscle-zone { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 6px 12px; border-radius: 12px; border: 1px solid #2c2c2e; background: #1c1c1e; font-size: 0.85rem; }
+.muscle-zone.level-1 { background: rgba(0,122,255,0.18); }
+.muscle-zone.level-2 { background: rgba(0,122,255,0.38); }
+.muscle-zone.level-3 { background: rgba(0,122,255,0.62); }
+.muscle-zone.level-4 { background: #007aff; color: #fff; }
+.muscle-zone.z-shoulders, .muscle-zone.z-calves { margin: 0 18px; }
+.muscle-zone.z-arms { margin: 0 8px; }
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.measure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.measure-grid .coach-ref { width: 100%; box-sizing: border-box; }
+.photo-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.photo-compare figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.photo-compare img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; border: 1px solid #2c2c2e; }
+.photo-compare figcaption { font-size: 0.8rem; color: #a1a1aa; }
+.hevy-screen.hide-rpe .col-rpe { display: none; }
+.custom-routine-card { cursor: pointer; }
+@media (max-width: 420px) {
+  .compare-grid, .photo-compare { grid-template-columns: 1fr 1fr; gap: 8px; }
+}

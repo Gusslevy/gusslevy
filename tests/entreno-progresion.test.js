@@ -42,6 +42,7 @@ const fns = [
   "secondaryMuscles", "getWeeklyMuscleVolume", "getPyramidStats", "supersetBlock", "nextSupersetTarget", "isSupersetFirst", "shouldStartRest",
   "sanityCheckSet", "sessionDurationMs", "resumeSessionClock",
   "substituteExerciseInSession", "roundWeight", "suggestWeight",
+  "isPlainObject", "defaultHevySettings", "hevySettingsOf",
 ];
 const code = [
   "function getLast(id) { return store.lastByExercise[id] || null; }",
