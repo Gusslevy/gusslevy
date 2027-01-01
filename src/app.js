@@ -35,13 +35,22 @@
 
   function editableValue(field, value) {
     if (value == null || value === "") return "";
-    if (field === "weight") return String(value).replace(".", ",");
+    if (field === "weight" || field === "rpe") return String(value).replace(".", ",");
     return String(value);
   }
 
   function validateLiveValue(field, raw) {
     const value = String(raw ?? "").trim().replace(",", ".");
-    if (field === "rir" && value === "") return { ok: true, value: null };
+    if ((field === "rir" || field === "rpe") && value === "") return { ok: true, value: null };
+    // RPE opcional 6-10 en pasos de 0,5. Campo independiente del RIR:
+    // como referencia RPE ≈ 10 - RIR, pero ninguno convierte ni pisa al otro.
+    if (field === "rpe") {
+      if (!/^\d+(?:\.\d+)?$/.test(value)) return { ok: false };
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 6 || number > 10 ||
+          Math.round(number * 2) !== number * 2) return { ok: false };
+      return { ok: true, value: number };
+    }
     if (field === "reps" || field === "rir") {
       if (!/^\d+$/.test(value)) return { ok: false };
       const number = Number(value);
@@ -62,6 +71,7 @@
   function liveValueError(field) {
     if (field === "weight") return "El peso debe ser 0 o mayor";
     if (field === "reps") return "Las reps deben ser un entero de 0 o mayor";
+    if (field === "rpe") return "El RPE debe estar entre 6 y 10 en pasos de 0,5, o vacío";
     return "El RIR debe estar entre 0 y 5, o vacío";
   }
   function fmtDate(iso) {
@@ -105,6 +115,11 @@
     if (ex.repsMin == null && ex.repsMax == null) return null;
     if (ex.repsMin === ex.repsMax) return String(ex.repsMin);
     return `${ex.repsMin}–${ex.repsMax}`;
+  }
+  function clampRpe(n) {
+    if (n == null || Number.isNaN(Number(n))) return null;
+    const v = Math.round(Number(n) * 2) / 2;
+    return v < 6 || v > 10 ? null : v;
   }
   function clampRir(n) {
     if (n == null || Number.isNaN(Number(n))) return null;
@@ -290,7 +305,7 @@
   const SANE_SET_TYPES = ["normal", "warmup", "drop", "failure"];
   function sanitizeSet(set, st) {
     if (!isPlainObject(set)) return null;
-    saneUnknownKeys(set, ["type", "weight", "reps", "rir", "done", "autoWeight", "isPR"], st);
+    saneUnknownKeys(set, ["type", "weight", "reps", "rir", "rpe", "done", "autoWeight", "autoReps", "isPR"], st);
     let type = set.type;
     if (!SANE_SET_TYPES.includes(type)) {
       if (type != null) saneBump(st);
@@ -301,9 +316,12 @@
       weight: saneNum(set.weight, 0, 1000, 2, st),
       reps: saneNum(set.reps, 0, 1000, 0, st),
       rir: saneNum(set.rir, 0, 5, 0, st),
+      // RPE fuera de 6-10 se descarta, no se recorta a un valor inventado.
+      rpe: set.rpe == null ? null : clampRpe(saneNum(set.rpe, 0, 99, 1, st)),
     };
     if ("done" in set) out.done = saneBool(set.done, st);
     if ("autoWeight" in set) out.autoWeight = saneBool(set.autoWeight, st);
+    if ("autoReps" in set) out.autoReps = saneBool(set.autoReps, st);
     if ("isPR" in set) out.isPR = saneBool(set.isPR, st);
     return out;
   }
@@ -374,7 +392,7 @@
     }
     saneUnknownKeys(
       h,
-      ["id", "isCardio", "routineId", "routineName", "finishedAt", "startedAt", "exercises"],
+      ["id", "isCardio", "isFree", "routineId", "routineName", "finishedAt", "startedAt", "durationMs", "exercises"],
       st
     );
     if (!Array.isArray(h.exercises)) {
@@ -393,7 +411,11 @@
       }
       exercises.push(clean);
     }
-    return { ...base, exercises };
+    const out = { ...base, exercises };
+    if (h.isFree) out.isFree = true;
+    const durationMs = saneNum(h.durationMs, 0, 7 * 24 * 3600 * 1000, 0, st);
+    if (durationMs != null) out.durationMs = durationMs;
+    return out;
   }
   function sanitizeLastByExercise(raw, strict, st) {
     if (!isPlainObject(raw)) return null;
@@ -485,7 +507,7 @@
     if (!isPlainObject(sess)) return null;
     saneUnknownKeys(
       sess,
-      ["routineId", "routineName", "startedAt", "exercises", "exerciseList", "currentExId", "notes"],
+      ["routineId", "routineName", "isFree", "startedAt", "resumedAt", "durationBaseMs", "lastSeenAt", "exercises", "exerciseList", "currentExId", "notes"],
       st
     );
     if (typeof sess.routineId !== "string" || !sess.routineId) {
@@ -524,6 +546,10 @@
           : null,
       notes: saneStr(sess.notes, 1000, st),
     };
+    if (sess.isFree) out.isFree = true;
+    out.resumedAt = saneDateTime(sess.resumedAt, st) || out.startedAt;
+    out.durationBaseMs = saneNum(sess.durationBaseMs, 0, 7 * 24 * 3600 * 1000, 0, st) || 0;
+    out.lastSeenAt = saneDateTime(sess.lastSeenAt, st) || out.resumedAt;
     if (sess.exerciseList != null) {
       const list = sanitizeExerciseList(sess.exerciseList, strict, st);
       if (!list) {
@@ -750,9 +776,26 @@
     return "Peso corporal bajando y rendimiento cayendo: revisa comida y descanso antes de añadir volumen.";
   }
 
+  // Notas fijadas por ejercicio: persisten entre sesiones por id, aparte
+  // de la nota de la sesión y de la descripción de la rutina.
+  function sanitizePinnedNotes(raw, strict, st) {
+    if (raw == null) return {};
+    if (!isPlainObject(raw)) {
+      if (strict) return null;
+      saneBump(st);
+      return {};
+    }
+    const out = {};
+    for (const [exId, note] of saneEntries(raw, 500, st)) {
+      const clean = saneStr(note, 1000, st).trim();
+      if (clean) out[exId] = clean;
+      else if (note) saneBump(st);
+    }
+    return out;
+  }
   function sanitizeStore(raw, strict, st) {
     if (!isPlainObject(raw)) return null;
-    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession", "coach"], st);
+    saneUnknownKeys(raw, ["lastByExercise", "history", "activeSession", "coach", "pinnedNotes"], st);
     if (strict && (!Array.isArray(raw.history) || !isPlainObject(raw.lastByExercise))) {
       return null;
     }
@@ -790,7 +833,10 @@
     }
     const coach = sanitizeCoach(raw.coach, strict, st);
     if (!coach && strict) return null;
-    return { lastByExercise, history, activeSession, coach: coach || defaultCoach() };
+    const pinnedNotes = sanitizePinnedNotes(raw.pinnedNotes, strict, st);
+    if (!pinnedNotes && strict) return null;
+    return { lastByExercise, history, activeSession, coach: coach || defaultCoach(),
+      pinnedNotes: pinnedNotes || {} };
   }
   function sanitizeBodyWeights(raw, strict, st) {
     if (!Array.isArray(raw)) return null;
@@ -1036,6 +1082,10 @@
     const store = sanitizeStore(data.store, true, st);
     if (!store) return null;
     const out = { store, exportedAt: saneDateTime(data.exportedAt, st), issues: st.issues };
+    // Copia antigua sin notas fijadas: no borra las actuales al restaurar.
+    if (!isPlainObject(data.store) || data.store.pinnedNotes === undefined) {
+      out.keepPinnedNotes = true;
+    }
     const secciones = [
       ["dietPrefs", sanitizeDietPrefs],
       ["bodyWeights", sanitizeBodyWeights],
@@ -1160,6 +1210,12 @@
     if (typeof routines !== "undefined") {
       for (const r of routines) {
         const found = r.exercises.find((e) => e.id === exId);
+        if (found && found.muscle) return normalizeMuscle(found.muscle);
+      }
+    }
+    if (typeof store !== "undefined" && store.history) {
+      for (const h of store.history) {
+        const found = (h.exercises || []).find((e) => e.exerciseId === exId);
         if (found && found.muscle) return normalizeMuscle(found.muscle);
       }
     }
@@ -1364,6 +1420,7 @@
         weight: i === 0 ? startWeight : null,
         reps: last && last.reps != null ? last.reps : null,
         rir: ex.rir != null ? ex.rir : (last && last.rir != null ? clampRir(last.rir) : null),
+        rpe: null,
         done: false,
         autoWeight: true,
         autoReps: true,
@@ -1613,20 +1670,149 @@
   // serie del ejercicio, no antes de una descendente (se baja peso sin
   // descanso) y no en mitad de una superserie (tras el primer ejercicio
   // se pasa directo al segundo; el descanso va tras el segundo).
+  // Bloque de superserie: ejercicios consecutivos con el mismo grupo
+  // (ex.superset) o, en las parejas de Karla, consecutivos que dicen
+  // Superserie con descanso simbólico en el primero. Cada bloque lleva
+  // letra (A, B, C…) y color de la paleta existente según su orden.
+  const SUPERSET_COLORS = ["#8b5cf6", "#007aff", "#34c759", "#ff9f0a", "#ef4444", "#eab308"];
+  function supersetBlock(exList, exIdx) {
+    const list = exList || [];
+    const ex = list[exIdx];
+    if (!ex) return null;
+    const linked = (a, b) => {
+      if (!a || !b) return false;
+      if (a.superset && b.superset && a.superset === b.superset) return true;
+      return /superserie/i.test(a.name || "") && /superserie/i.test(b.name || "") &&
+        a.restSecs != null && Number(a.restSecs) <= 20;
+    };
+    if (!linked(list[exIdx - 1], ex) && !linked(ex, list[exIdx + 1])) return null;
+    let start = exIdx;
+    while (start > 0 && linked(list[start - 1], list[start])) start--;
+    let end = exIdx;
+    while (end < list.length - 1 && linked(list[end], list[end + 1])) end++;
+    // Orden del bloque entre todos los bloques de la sesión (para letra/color).
+    let order = 0;
+    for (let i = 0; i < start; i++) {
+      if (!linked(list[i - 1], list[i]) && linked(list[i], list[i + 1])) order++;
+    }
+    return {
+      start, end, order,
+      label: String.fromCharCode(65 + (order % 26)),
+      color: SUPERSET_COLORS[order % SUPERSET_COLORS.length],
+    };
+  }
   function isSupersetFirst(exList, exIdx) {
-    const ex = exList && exList[exIdx];
-    const next = exList && exList[exIdx + 1];
-    if (!ex || !next) return false;
-    if (ex.superset && next.superset && ex.superset === next.superset) return true;
-    // Parejas de Karla: ambos dicen Superserie y el primero lleva un
-    // descanso simbólico (15 s) porque se enlaza con el segundo.
-    return /superserie/i.test(ex.name || "") && /superserie/i.test(next.name || "") &&
-      ex.restSecs != null && Number(ex.restSecs) <= 20;
+    const block = supersetBlock(exList, exIdx);
+    return !!block && exIdx < block.end;
+  }
+  // Siguiente ejercicio del grupo al marcar una serie: el siguiente del
+  // bloque y, al cerrar la ronda, vuelta al primero para su serie
+  // siguiente. Devuelve { exId, exIdx, setIdx } o null si no hay salto.
+  function nextSupersetTarget(exList, exIdx, exercises, sIdx) {
+    const block = supersetBlock(exList, exIdx);
+    if (!block) return null;
+    const size = block.end - block.start + 1;
+    for (let step = 1; step <= size; step++) {
+      const idx = block.start + ((exIdx - block.start + step) % size);
+      if (idx === exIdx) continue;
+      const data = exercises && exercises[exList[idx].id];
+      const sets = (data && data.sets) || [];
+      let setIdx = sets.findIndex((st, i) => i >= (sIdx || 0) && !st.done);
+      if (setIdx < 0) setIdx = sets.findIndex((st) => !st.done);
+      if (setIdx >= 0) return { exId: exList[idx].id, exIdx: idx, setIdx };
+    }
+    return null;
   }
   function shouldStartRest(exList, exIdx, sets, sIdx) {
     if (!sets || sIdx >= sets.length - 1) return false; // última serie
     if (sets[sIdx + 1] && sets[sIdx + 1].type === "drop") return false;
+    // En superserie el descanso va solo al cerrar la ronda (tras el
+    // último ejercicio del bloque), no entre ejercicios del grupo.
     if (isSupersetFirst(exList, exIdx)) return false;
+    return true;
+  }
+
+  // ——— Registro Hevy: Anterior tocable, aproximación y entreno libre ———
+  // Tocar Anterior copia peso y reps de esa serie previa a la actual y
+  // lo marca manual: la precarga ya no lo sobrescribe.
+  function copyAnteriorToSet(set, prev) {
+    if (!set || !prev || (prev.weight == null && prev.reps == null)) return false;
+    if (prev.weight != null) { set.weight = prev.weight; set.autoWeight = false; }
+    if (prev.reps != null) { set.reps = prev.reps; set.autoReps = false; }
+    return true;
+  }
+  // Series de aproximación hacia el peso objetivo: barra, 40, 60 y 80 %
+  // con reps decrecientes, redondeo a 2,5 kg, sin pasar del objetivo y
+  // sin repetir pesos. Con barra 0 (máquina) salen solo los porcentajes.
+  function calcWarmupSets(targetWeight, barWeight = 20) {
+    const target = Number(targetWeight);
+    const bar = Number(barWeight) || 0;
+    if (!Number.isFinite(target) || target <= 0) return [];
+    const steps = [
+      { weight: bar, reps: 10 },
+      { weight: target * 0.4, reps: 8 },
+      { weight: target * 0.6, reps: 5 },
+      { weight: target * 0.8, reps: 3 },
+    ];
+    const out = [];
+    for (const step of steps) {
+      let w = Math.round(step.weight / 2.5) * 2.5;
+      w = Math.round(w * 100) / 100;
+      if (w <= 0 || w >= target) continue;
+      if (bar > 0 && w < bar) continue; // por debajo de la barra no se carga
+      if (out.length && w <= out[out.length - 1].weight) continue;
+      out.push({ type: "warmup", weight: w, reps: step.reps });
+    }
+    return out;
+  }
+  // Añade la aproximación como series de calentamiento delante de la
+  // primera efectiva, sin borrar ni tocar lo ya escrito y sin duplicar
+  // un calentamiento con el mismo peso. Devuelve cuántas añadió.
+  function addWarmupSets(sets, targetWeight, barWeight = 20) {
+    if (!Array.isArray(sets)) return 0;
+    const existing = new Set(
+      sets.filter((st) => st.type === "warmup").map((st) => Number(st.weight))
+    );
+    const fresh = calcWarmupSets(targetWeight, barWeight)
+      .filter((st) => !existing.has(st.weight))
+      .map((st) => ({ ...st, rir: null, rpe: null, done: false,
+        autoWeight: false, autoReps: false, isPR: false }));
+    if (!fresh.length) return 0;
+    let at = sets.findIndex((st) => st.type !== "warmup");
+    if (at < 0) at = sets.length;
+    sets.splice(at, 0, ...fresh);
+    return fresh.length;
+  }
+  // Id estable para un ejercicio libre escrito a mano: el mismo nombre
+  // siempre da el mismo id, sin mezclarse con los de las rutinas.
+  function freeExerciseId(name) {
+    const slug = String(name || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+      .slice(0, 80);
+    return "libre-" + (slug || "ejercicio");
+  }
+  function makeFreeExercise(name) {
+    const clean = String(name || "").trim().slice(0, 200);
+    if (!clean) return null;
+    return { id: freeExerciseId(clean), name: clean, muscle: "", sets: 3,
+      repsMin: 8, repsMax: 12, targetReps: "3x8-12", notes: "" };
+  }
+  // Añade un ejercicio a la sesión en curso (entreno libre). Los
+  // conocidos conservan su id (historial y precarga de siempre); si ya
+  // está en la sesión no se duplica ni se pisan sus series.
+  function addExerciseToSession(sess, ex) {
+    if (!sess || !ex || !ex.id || !ex.name) return false;
+    if (!Array.isArray(sess.exerciseList)) sess.exerciseList = [];
+    if (sess.exerciseList.some((e) => e.id === ex.id)) return false;
+    const copy = { ...ex,
+      setTypes: ex.setTypes ? [...ex.setTypes] : ex.setTypes,
+      setReps: ex.setReps ? [...ex.setReps] : ex.setReps,
+      seedLast: ex.seedLast ? { ...ex.seedLast } : ex.seedLast };
+    sess.exerciseList.push(copy);
+    if (!sess.exercises) sess.exercises = {};
+    sess.exercises[ex.id] = buildInitialExerciseData(copy);
+    sess.currentExId = ex.id;
     return true;
   }
 
@@ -1829,6 +2015,9 @@
       }
     }
     try {
+      if (clean.keepPinnedNotes && store && store.pinnedNotes) {
+        clean.store.pinnedNotes = store.pinnedNotes;
+      }
       store = clean.store;
       if (clean.dietPrefs) dietPrefs = clean.dietPrefs;
       if (clean.bodyWeights) {
@@ -2424,6 +2613,7 @@
       "Peso (kg)",
       "Reps",
       "RIR",
+      "RPE",
       "1RM Estimado (kg)",
       "Notas",
     ];
@@ -2445,7 +2635,8 @@
           "cardio",
           "—",
           `${h.durationMinutes || 0} min`,
-          h.rpe != null ? `RPE ${h.rpe}` : "—",
+          "—",
+          h.rpe != null ? h.rpe : "—",
           "—",
           `Distancia: ${h.distance != null ? h.distance : "—"} km, FC: ${h.hrAvg != null ? h.hrAvg : "—"} ppm, ${h.notes || ""}`,
         ]);
@@ -2468,6 +2659,7 @@
             set.weight != null ? set.weight : "—",
             set.reps != null ? set.reps : "—",
             set.rir != null ? set.rir : "—",
+            set.rpe != null ? set.rpe : "—",
             est1RM,
             ex.notes || "",
           ]);
@@ -2803,7 +2995,7 @@
           <div class="chart-hist-row">
             <div class="chart-hist-date">${fmtDateShort(s.date)}</div>
             <div class="chart-hist-sets">
-              ${s.sets.map((st) => `<span class="set-chip">${fmtWeight(st.weight)}×${escapeHtml(st.reps)}${st.rir != null ? ` @${escapeHtml(st.rir)}` : ""}</span>`).join("")}
+              ${s.sets.map((st) => `<span class="set-chip">${fmtWeight(st.weight)}×${escapeHtml(st.reps)}${st.rir != null ? ` @${escapeHtml(st.rir)}` : ""}${st.rpe != null ? ` RPE${escapeHtml(st.rpe)}` : ""}</span>`).join("")}
             </div>
           </div>
         `
@@ -2853,8 +3045,8 @@
   function openExerciseOptionsMenu(exId, main) {
     const sess = store.activeSession;
     if (!sess) return;
-    const routine = routines.find((r) => r.id === sess.routineId);
-    if (!routine) return;
+    const routine = routines.find((r) => r.id === sess.routineId) ||
+      { id: sess.routineId, name: sess.routineName, exercises: sess.exerciseList || [] };
     const exList = sess.exerciseList || routine.exercises;
     const exIdx = exList.findIndex((e) => e.id === exId);
     const exObj = exList[exIdx];
@@ -3014,8 +3206,8 @@
   function openSubstituteModal(exId, main) {
     const sess = store.activeSession;
     if (!sess) return;
-    const routine = routines.find((r) => r.id === sess.routineId);
-    if (!routine) return;
+    const routine = routines.find((r) => r.id === sess.routineId) ||
+      { id: sess.routineId, name: sess.routineName, exercises: sess.exerciseList || [] };
     const sessionList = sess.exerciseList || routine.exercises;
     const currentEx = sessionList.find((e) => e.id === exId);
     const currentMuscle = currentEx ? normalizeMuscle(currentEx.muscle) : null;
@@ -3103,6 +3295,174 @@
       const input = wrap.querySelector("#substitute-search");
       renderList("", wrap);
       input.addEventListener("input", () => renderList(input.value, wrap));
+    });
+  }
+
+
+  // Calculadora de aproximación: peso objetivo (primera serie efectiva
+  // o editable) y barra; añade las series como calentamiento sin
+  // borrar lo escrito.
+  function openWarmupModal(exId, main) {
+    const sess = store.activeSession;
+    if (!sess || !sess.exercises[exId]) return;
+    const sets = sess.exercises[exId].sets;
+    const firstWorking = sets.find((st) => st.type !== "warmup" && st.weight != null);
+    const prev = getPreviousSetData(exId, 0);
+    let target = firstWorking ? Number(firstWorking.weight)
+      : prev && prev.weight != null ? Number(prev.weight) : 60;
+    let bar = 20;
+    const exName = findExerciseName(exId);
+    const html = `
+      <div class="modal-header">
+        <div>
+          <h3>🔥 Series de aproximación</h3>
+          <p class="text-muted" style="font-size:0.85rem">${escapeHtml(exName)} · no cuentan para volumen ni récords</p>
+        </div>
+        <button type="button" class="gus-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="plate-calc-body">
+        <div class="plate-target-row">
+          <label for="warmup-target-input">Peso objetivo:</label>
+          <div class="plate-target-wrap">
+            <input type="text" inputmode="decimal" id="warmup-target-input" value="${escapeHtml(editableValue("weight", target))}" />
+            <span class="unit">kg</span>
+          </div>
+        </div>
+        <div class="plate-bars-selector">
+          <span class="lbl">Barra:</span>
+          <button type="button" class="bar-opt warmup-bar-opt active" data-bar="20">20 kg</button>
+          <button type="button" class="bar-opt warmup-bar-opt" data-bar="15">15 kg</button>
+          <button type="button" class="bar-opt warmup-bar-opt" data-bar="10">10 kg</button>
+          <button type="button" class="bar-opt warmup-bar-opt" data-bar="0">0 kg (Máquina)</button>
+        </div>
+        <div class="warmup-preview" id="warmup-preview"></div>
+        <button type="button" class="btn btn-primary btn-block mt-12" id="btn-add-warmup">Añadir como calentamiento</button>
+      </div>
+    `;
+    openModal(html, (wrap) => {
+      const input = wrap.querySelector("#warmup-target-input");
+      const preview = wrap.querySelector("#warmup-preview");
+      const addBtn = wrap.querySelector("#btn-add-warmup");
+      const renderPreview = () => {
+        const list = calcWarmupSets(target, bar);
+        preview.innerHTML = list.length
+          ? list.map((st) => `<div class="warmup-row"><span class="badge-sample is-warmup">W</span> ${fmtWeight(st.weight)} kg × ${st.reps}</div>`).join("")
+          : `<p class="text-muted" style="font-size:0.85rem">Con ese objetivo no hace falta aproximación.</p>`;
+        addBtn.disabled = !list.length;
+      };
+      renderPreview();
+      input.addEventListener("input", () => {
+        const parsed = parseWeight(input.value);
+        if (parsed != null && parsed >= 0) { target = parsed; renderPreview(); }
+      });
+      $$(".warmup-bar-opt", wrap).forEach((btn) => {
+        btn.onclick = () => {
+          $$(".warmup-bar-opt", wrap).forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          bar = Number(btn.dataset.bar);
+          renderPreview();
+        };
+      });
+      addBtn.onclick = () => {
+        const added = addWarmupSets(sets, target, bar);
+        sess.currentExId = exId;
+        saveStore();
+        closeModal();
+        renderSession(main);
+        toast(added ? `${added} serie${added === 1 ? "" : "s"} de aproximación añadida${added === 1 ? "" : "s"} ✓`
+          : "Ya tenías esas series de calentamiento");
+      };
+    });
+  }
+
+  // Añadir ejercicio al entreno libre: buscador de los ejercicios de
+  // las rutinas (conservan su id) y de los ya hechos en sesiones
+  // libres, o nombre libre con id propio estable.
+  function openAddExerciseModal(main) {
+    const sess = store.activeSession;
+    if (!sess) return;
+    const inSession = new Set((sess.exerciseList || []).map((e) => e.id));
+    const all = [];
+    const seen = new Set();
+    for (const r of routines) {
+      for (const e of r.exercises) {
+        if (!seen.has(e.id) && !inSession.has(e.id)) { seen.add(e.id); all.push({ ...e }); }
+      }
+    }
+    for (const h of store.history || []) {
+      for (const e of h.exercises || []) {
+        if (!seen.has(e.exerciseId) && !inSession.has(e.exerciseId)) {
+          seen.add(e.exerciseId);
+          all.push({ id: e.exerciseId, name: e.name || e.exerciseId,
+            muscle: e.muscle || "", sets: 3, repsMin: 8, repsMax: 12,
+            targetReps: "3x8-12", notes: "" });
+        }
+      }
+    }
+    all.sort((a, b) => a.name.localeCompare(b.name));
+    const html = `
+      <div class="modal-header">
+        <div>
+          <h3>Añadir ejercicio</h3>
+          <p class="text-muted" style="font-size:0.85rem">Busca uno conocido o escribe un nombre libre</p>
+        </div>
+        <button type="button" class="gus-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="substitute-body">
+        <div class="search-input-wrap">
+          <input type="text" id="add-ex-search" placeholder="Buscar por nombre o músculo..." />
+        </div>
+        <div class="substitute-list" id="add-ex-list"></div>
+      </div>
+    `;
+    openModal(html, (wrap) => {
+      const input = wrap.querySelector("#add-ex-search");
+      const container = wrap.querySelector("#add-ex-list");
+      const addAndClose = (ex) => {
+        if (!addExerciseToSession(sess, ex)) { toast("Ese ejercicio ya está en el entreno"); return; }
+        saveStore();
+        closeModal();
+        renderSession(main);
+        const card = document.getElementById(`hevy-ex-${ex.id}`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        toast(`${ex.name} añadido ✓`);
+      };
+      const renderList = (query = "") => {
+        const q = query.toLowerCase().trim();
+        const filtered = all.filter((e) =>
+          e.name.toLowerCase().includes(q) ||
+          normalizeMuscle(e.muscle).toLowerCase().includes(q)).slice(0, 60);
+        const freeEx = q ? makeFreeExercise(query.trim()) : null;
+        const exact = freeEx && all.some((e) => e.name.toLowerCase() === q);
+        container.innerHTML =
+          filtered.map((e) => `
+            <button type="button" class="substitute-item-btn" data-new-id="${escapeHtml(e.id)}">
+              <div class="sub-info">
+                <strong>${escapeHtml(e.name)}</strong>
+                <span class="badge-muscle">${escapeHtml(normalizeMuscle(e.muscle))}</span>
+              </div>
+              <span class="chevron">›</span>
+            </button>`).join("") +
+          (freeEx && !exact ? `
+            <button type="button" class="substitute-item-btn" id="add-ex-free">
+              <div class="sub-info">
+                <strong>+ Añadir «${escapeHtml(freeEx.name)}»</strong>
+                <span class="badge-muscle">Ejercicio libre</span>
+              </div>
+              <span class="chevron">›</span>
+            </button>` : "") +
+          (!filtered.length && !freeEx ? `<p class="empty-state">Escribe un nombre para buscar o crear</p>` : "");
+        $$(".substitute-item-btn[data-new-id]", container).forEach((btn) => {
+          btn.onclick = () => {
+            const obj = all.find((x) => x.id === btn.dataset.newId);
+            if (obj) addAndClose(obj);
+          };
+        });
+        const freeBtn = container.querySelector("#add-ex-free");
+        if (freeBtn) freeBtn.onclick = () => addAndClose(freeEx);
+      };
+      renderList("");
+      input.addEventListener("input", () => renderList(input.value));
     });
   }
 
@@ -3258,8 +3618,9 @@
   let store = {
     lastByExercise: {}, // exerciseId -> { weight, reps, rir, date }
     history: [], // completed sessions
-    activeSession: null, // in-progress workout (sets: {weight,reps,rir,done})
+    activeSession: null, // in-progress workout (sets: {weight,reps,rir,rpe,done})
     coach: defaultCoach(),
+    pinnedNotes: {}, // exerciseId -> nota fijada entre sesiones
   };
   // Diet UI prefs (separate keys): selected option per slot + food index per grupo
   let dietPrefs = {
@@ -3282,7 +3643,7 @@
 
   // ——— Persistence ———
   function loadStore() {
-    const empty = { lastByExercise: {}, history: [], activeSession: null, coach: defaultCoach() };
+    const empty = { lastByExercise: {}, history: [], activeSession: null, coach: defaultCoach(), pinnedNotes: {} };
     let raw = null;
     try {
       raw = localStorage.getItem(STORAGE_KEY);
@@ -4266,6 +4627,49 @@
     render();
   }
 
+  // Entreno libre: sin rutina, ejercicios sobre la marcha. Se guarda
+  // como cualquier sesión (reanudar al salir/volver atrás) y al
+  // terminar va al historial como sesión libre.
+  function startFreeSession() {
+    if (store.activeSession && !store.activeSession.isFree) {
+      if (!confirm("Ya hay un entreno en curso. ¿Descartarlo y empezar uno libre?")) return;
+      store.activeSession = null;
+    }
+    if (!store.activeSession) {
+      const nowIso = new Date().toISOString();
+      store.activeSession = {
+        routineId: "libre",
+        routineName: "Entreno libre",
+        isFree: true,
+        startedAt: nowIso,
+        resumedAt: nowIso,
+        durationBaseMs: 0,
+        lastSeenAt: nowIso,
+        exercises: {},
+        exerciseList: [],
+        currentExId: null,
+        notes: "",
+      };
+      if (!saveStore()) { store.activeSession = null; return; }
+    } else {
+      ensureSessionStartedAt(store.activeSession);
+      resumeSessionClock(store.activeSession);
+      saveStore();
+    }
+    selectedRoutineId = "libre";
+    selectedProgramId = null;
+    selectedWeekId = null;
+    selectedExerciseId = store.activeSession.currentExId || null;
+    scrollToCurrentOnRender = true;
+    requestScreenWakeLock();
+    view = "session";
+    tab = "entreno";
+    render();
+    if (!(store.activeSession.exerciseList || []).length) {
+      openAddExerciseModal(document.querySelector("#main"));
+    }
+  }
+
   function ensureSessionStartedAt(sess) {
     if (!sess) return;
     if (!sess.startedAt) {
@@ -4282,8 +4686,9 @@
 
   /** Stats for post-workout summary. PR con la definición única. */
   function computeSessionSummary(sess) {
-    const routine = routines.find((r) => r.id === sess.routineId);
-    const prog = routine ? sessionProgress(sess, routine) : { done: 0, total: 0 };
+    const routine = routines.find((r) => r.id === sess.routineId) ||
+      { id: sess.routineId, name: sess.routineName, exercises: sess.exerciseList || [] };
+    const prog = sessionProgress(sess, routine);
     ensureSessionStartedAt(sess);
     const endedAt = new Date();
     const durationMs = sessionDurationMs(sess, endedAt);
@@ -4292,6 +4697,8 @@
     let exercisesTouched = 0;
     let rirSum = 0;
     let rirCount = 0;
+    let rpeSum = 0;
+    let rpeCount = 0;
     const prs = [];
 
     const allowedIds = sess.exerciseList ? new Set(sess.exerciseList.map((e) => e.id)) : null;
@@ -4311,6 +4718,13 @@
           if (rr != null) {
             rirSum += rr;
             rirCount += 1;
+          }
+        }
+        if (set.rpe != null) {
+          const rp = clampRpe(set.rpe);
+          if (rp != null) {
+            rpeSum += rp;
+            rpeCount += 1;
           }
         }
       }
@@ -4337,6 +4751,8 @@
       exercisesTouched,
       avgRir: rirCount ? rirSum / rirCount : null,
       rirCount,
+      avgRpe: rpeCount ? rpeSum / rpeCount : null,
+      rpeCount,
       prs,
       hasLogged: exercisesTouched > 0,
     };
@@ -4442,6 +4858,7 @@
           weight: set.weight,
           reps: set.reps,
           rir: set.rir != null ? clampRir(set.rir) : null,
+          rpe: set.rpe != null ? clampRpe(set.rpe) : null,
           isPR: !!set.isPR,
         })),
       });
@@ -4462,7 +4879,7 @@
     // cardio de verdad, no como ejercicio de fuerza con peso inventado.
     // Los minutos son las «reps» de la serie. En una rutina mixta el
     // cardio/tiempo queda como ejercicio con peso 0.
-    const cardioOnly = logged.every((entry) => {
+    const cardioOnly = !sess.isFree && logged.every((entry) => {
       const exObj = sessionExerciseObj(sess, entry.exerciseId);
       return exObj && isCardioExercise(exObj);
     });
@@ -4500,6 +4917,7 @@
         durationMs,
         exercises: logged,
       };
+      if (sess.isFree) historyEntry.isFree = true;
     }
     const prevHistory = store.history;
     store.history = [historyEntry, ...prevHistory].slice(0, 500);
@@ -4550,6 +4968,13 @@
       const ex = r.exercises.find((e) => e.id === exId);
       if (ex) return ex.name;
     }
+    const sess = store.activeSession;
+    const inSession = sess && (sess.exerciseList || []).find((e) => e.id === exId);
+    if (inSession) return inSession.name;
+    for (const h of store.history || []) {
+      const found = (h.exercises || []).find((e) => e.exerciseId === exId);
+      if (found && found.name) return found.name;
+    }
     return exId;
   }
 
@@ -4573,6 +4998,7 @@
 
   function ensureSetShape(set) {
     if (set.rir === undefined) set.rir = null;
+    if (set.rpe === undefined) set.rpe = null;
     if (set.autoWeight === undefined) set.autoWeight = set.weight == null;
     // Sesiones antiguas sin marca: las reps ya escritas se tratan como
     // manuales (no se pisan); las vacías se pueden precargar.
@@ -5020,8 +5446,9 @@
 
     let activeHtml = "";
     if (active) {
-      const routine = routines.find((r) => r.id === active.routineId);
-      const prog = routine ? sessionProgress(active, routine) : { done: 0, total: 0 };
+      const routine = routines.find((r) => r.id === active.routineId) ||
+        { id: active.routineId, name: active.routineName, exercises: active.exerciseList || [] };
+      const prog = sessionProgress(active, routine);
       activeHtml = `
         <div class="hero">
           <h2>Entreno en curso</h2>
@@ -5447,6 +5874,19 @@
       </div>
     `;
 
+    const freeBannerHtml = `
+      <div class="card card-clickable" id="btn-free-workout" style="margin-bottom:14px">
+        <div class="card-row">
+          <div class="card-icon">🆓</div>
+          <div class="card-body">
+            <h3>${active && active.isFree ? "Continuar entreno libre" : "Entreno libre"} ${active && active.isFree ? `<span class="badge">En curso</span>` : ""}</h3>
+            <p>Sin rutina · añade ejercicios sobre la marcha</p>
+          </div>
+          <span class="chevron">›</span>
+        </div>
+      </div>
+    `;
+
     if (!program) {
       // Primero: elegir programa con un botón grande por nombre.
       setTopbar("Entreno", "Elige programa");
@@ -5472,6 +5912,7 @@
         <p class="section-label">Programas</p>
         ${programCards}
         ${orphans.length ? `<p class="section-label">Otras rutinas</p>${orphans.map((r) => routineCardHtml(r, active)).join("")}` : ""}
+        ${freeBannerHtml}
         ${cardioBannerHtml}
       `;
       $$(".program-card", main).forEach((el) => {
@@ -5510,6 +5951,7 @@
         <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">‹ Cambiar de programa</button>
         <p class="section-label">${escapeHtml(program.name)} · Elige semana</p>
         ${weekCards}
+        ${freeBannerHtml}
         ${cardioBannerHtml}
       `;
       $("#btn-change-program", main).onclick = () => {
@@ -5547,6 +5989,7 @@
         <button type="button" class="btn btn-ghost btn-block" id="btn-change-program" style="margin-bottom:14px">${week ? "‹ Cambiar de semana" : "‹ Cambiar de programa"}</button>
         <p class="section-label">${escapeHtml(week ? `${program.name} · ${week.name}` : program.name)}</p>
         ${cards}
+        ${freeBannerHtml}
         ${cardioBannerHtml}
       `;
       $("#btn-change-program", main).onclick = () => {
@@ -5559,6 +6002,8 @@
 
     const cardioBtn = $("#btn-cardio-logger", main);
     if (cardioBtn) cardioBtn.onclick = () => openCardioLoggerModal();
+    const freeBtn = $("#btn-free-workout", main);
+    if (freeBtn) freeBtn.onclick = () => startFreeSession();
 
     $$(".routine-card", main).forEach((el) => {
       el.onclick = () => startSession(el.dataset.id);
@@ -5691,7 +6136,8 @@
     const w = prev.weight != null ? `${fmtWeight(prev.weight)}kg` : "—";
     const r = prev.reps != null ? ` × ${escapeHtml(prev.reps)}` : "";
     const rir = prev.rir != null ? `<span class="hevy-prev-sub">@ ${escapeHtml(prev.rir)} rir</span>` : "";
-    return `<div class="hevy-prev-main">${w}${r}</div>${rir}`;
+    const rpe = prev.rpe != null ? `<span class="hevy-prev-sub">RPE ${escapeHtml(prev.rpe)}</span>` : "";
+    return `<div class="hevy-prev-main">${w}${r}</div>${rir}${rpe}`;
   }
 
   function fmtRestSecs(totalSecs) {
@@ -5919,6 +6365,21 @@
       toast("Serie completada ✓");
     }
 
+    // Superserie: salto al siguiente ejercicio del grupo (scroll y
+    // foco en su botón de completar, sin abrir el teclado).
+    const jump = nextSupersetTarget(exList, exIdx, sess.exercises, sIdx);
+    if (jump) {
+      sess.currentExId = jump.exId;
+      saveStore();
+      const card = document.getElementById(`hevy-ex-${jump.exId}`);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+        const targetRow = document.getElementById(`hevy-row-${jump.exId}-${jump.setIdx}`);
+        const check = targetRow ? targetRow.querySelector(".hevy-check-btn") : null;
+        if (check) setTimeout(() => check.focus({ preventScroll: true }), 350);
+      }
+    }
+
     // Descanso: no tras la última serie, no en mitad de superserie y no
     // antes de la descendente.
     if (shouldStartRest(exList, exIdx, setsList, sIdx)) {
@@ -5939,6 +6400,7 @@
       weight: last ? last.weight : null,
       reps: last ? last.reps : null,
       rir: last ? last.rir : null,
+      rpe: null,
       done: false,
       autoWeight: true,
       autoReps: true,
@@ -5952,7 +6414,10 @@
   // ——— Live session (Hevy-style view) ———
   function renderSession(main) {
     const sess = store.activeSession;
-    const routine = routines.find((r) => r.id === selectedRoutineId || (sess && r.id === sess.routineId));
+    const routine = routines.find((r) => r.id === selectedRoutineId || (sess && r.id === sess.routineId)) ||
+      (sess && sess.isFree
+        ? { id: sess.routineId, name: sess.routineName || "Entreno libre", exercises: sess.exerciseList || [] }
+        : null);
     if (!sess || !routine) {
       stopLiveDurationTimer();
       setLiveMode(false);
@@ -5991,13 +6456,14 @@
       .join("");
 
     const exercisesHtml = routineExercises
-      .map((ex) => {
+      .map((ex, exIdx) => {
         const data = sess.exercises[ex.id];
         const repsTarget = fmtRepsTarget(ex);
         const restSecs = getRestSecsForExercise(ex.id);
-        const isSuperset = !!ex.superset || (ex.name && /superserie/i.test(ex.name));
+        const ssBlock = supersetBlock(routineExercises, exIdx);
+        const isSuperset = !!ssBlock;
         const supersetTag = isSuperset
-          ? `<div class="hevy-superset-tag"><span class="badge-icon">⚡</span> SUPERSERIE ${escapeHtml(ex.superset || "A")}</div>`
+          ? `<div class="hevy-superset-tag" style="color:${ssBlock.color};border-color:${ssBlock.color};background:${ssBlock.color}2e"><span class="badge-icon">⚡</span> SUPERSERIE ${escapeHtml(ssBlock.label)}</div>`
           : "";
 
         const prevFirst = getPreviousSetData(ex.id, 0);
@@ -6048,7 +6514,9 @@
                   ${set.isPR ? `<span class="hevy-pr-tag">🏆 PR</span>` : ""}
                 </div>
                 <div class="col-anterior">
-                  ${prevHtml}
+                  <button type="button" class="hevy-prev-btn" data-ex="${escapeHtml(ex.id)}" data-set="${sIdx}"
+                    ${prev && (prev.weight != null || prev.reps != null) ? "" : "disabled"}
+                    title="Copiar peso y reps de la vez anterior" aria-label="Copiar anterior a esta serie">${prevHtml}</button>
                 </div>
                 <div class="col-kg">
                   <input type="text" inputmode="decimal" autocomplete="off" class="hevy-table-input input-kg"
@@ -6065,8 +6533,14 @@
                 <div class="col-rir">
                   <input type="text" inputmode="numeric" autocomplete="off" class="hevy-table-input input-rir"
                     data-ex="${escapeHtml(ex.id)}" data-set="${sIdx}" data-field="rir"
-                    placeholder="—"
+                    placeholder="—" aria-label="RIR (opcional)"
                     value="${escapeHtml(editableValue("rir", set.rir))}" />
+                </div>
+                <div class="col-rpe">
+                  <input type="text" inputmode="decimal" autocomplete="off" class="hevy-table-input input-rpe"
+                    data-ex="${escapeHtml(ex.id)}" data-set="${sIdx}" data-field="rpe"
+                    placeholder="—" aria-label="RPE 6 a 10 (opcional)"
+                    value="${escapeHtml(editableValue("rpe", set.rpe))}" />
                 </div>
                 <div class="col-check">
                   <button type="button" class="hevy-check-btn ${set.done ? "checked" : ""}"
@@ -6079,7 +6553,7 @@
           .join("");
 
         return `
-          <section class="hevy-card ${isSuperset ? "is-superset" : ""}" id="hevy-ex-${escapeHtml(ex.id)}">
+          <section class="hevy-card ${isSuperset ? "is-superset" : ""}" id="hevy-ex-${escapeHtml(ex.id)}"${isSuperset ? ` style="border-left:4px solid ${ssBlock.color}"` : ""}>
             ${supersetTag}
             <div class="hevy-ex-header">
               <div class="hevy-ex-avatar">
@@ -6099,6 +6573,12 @@
               <button type="button" class="hevy-pill btn-hevy-notes-toggle" data-ex="${escapeHtml(ex.id)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                 <span>Nota</span>
+              </button>
+              <button type="button" class="hevy-pill btn-hevy-pinned-toggle ${(store.pinnedNotes || {})[ex.id] ? "is-pinned" : ""}" data-ex="${escapeHtml(ex.id)}">
+                <span>📌 Nota fijada${(store.pinnedNotes || {})[ex.id] ? " ✓" : ""}</span>
+              </button>
+              <button type="button" class="hevy-pill btn-hevy-warmup" data-ex="${escapeHtml(ex.id)}">
+                <span>🔥 Aproximación</span>
               </button>
               ${(() => { const pv = store.coach && store.coach.pain[ex.id]; const lv = pv && pv.level > 0 ? pv.level : null;
                 return `<button type="button" class="hevy-pill btn-hevy-pain-toggle ${lv ? "is-pain" : ""}" data-ex="${escapeHtml(ex.id)}" aria-label="Registrar dolor en ${escapeHtml(ex.name)}"><span>🤕 Dolor${lv ? ` ${lv}/3` : ""}</span></button>`; })()}
@@ -6128,7 +6608,16 @@
             </div>
 
             <div class="hevy-notes-wrap ${data.notes ? "" : "hidden"}" id="hevy-notes-wrap-${escapeHtml(ex.id)}">
-              <textarea class="hevy-notes-input" data-ex="${escapeHtml(ex.id)}" placeholder="Añadir nota para este ejercicio..." rows="2">${escapeHtml(data.notes || "")}</textarea>
+              <textarea class="hevy-notes-input" data-ex="${escapeHtml(ex.id)}" placeholder="Nota de hoy para este ejercicio..." rows="2">${escapeHtml(data.notes || "")}</textarea>
+            </div>
+            ${(store.pinnedNotes || {})[ex.id] ? `<p class="hevy-pinned-note">📌 ${escapeHtml(store.pinnedNotes[ex.id])}</p>` : ""}
+            <div class="hevy-pinned-panel hidden" id="hevy-pinned-panel-${escapeHtml(ex.id)}">
+              <textarea class="hevy-pinned-input" data-ex="${escapeHtml(ex.id)}" rows="2"
+                placeholder="Nota fijada: se guarda para este ejercicio en todas las sesiones">${escapeHtml((store.pinnedNotes || {})[ex.id] || "")}</textarea>
+              <div class="hevy-pinned-actions">
+                <span class="text-muted" style="font-size:0.75rem">Se guarda sola al escribir. Vaciarla la borra.</span>
+                <button type="button" class="hevy-pinned-delete" data-ex="${escapeHtml(ex.id)}">Borrar nota fijada</button>
+              </div>
             </div>
 
             <div class="hevy-target-line">
@@ -6144,6 +6633,7 @@
                 <span class="col-kg btn-open-plate-calc" data-ex="${escapeHtml(ex.id)}" style="cursor:pointer" title="Abrir Calculadora de Discos">🏋️ KG <small style="color:#007aff;font-size:0.65rem">±</small></span>
                 <span class="col-reps">REPS</span>
                 <span class="col-rir">RIR</span>
+                <span class="col-rpe">RPE</span>
                 <span class="col-check">✓</span>
               </div>
               <div class="hevy-rows">
@@ -6208,7 +6698,8 @@
         </nav>
 
         <div class="hevy-exercises-list">
-          ${exercisesHtml}
+          ${routineExercises.length ? exercisesHtml : `<p class="empty-state" style="padding:20px">Entreno libre vacío: añade tu primer ejercicio.</p>`}
+          ${sess.isFree ? `<button type="button" class="hevy-add-set-btn hevy-add-exercise-btn" id="hevy-btn-add-exercise">+ Añadir ejercicio</button>` : ""}
           <div class="hevy-bottom-actions">
             <button type="button" class="hevy-big-finish-btn" id="hevy-btn-big-finish">Terminar Entreno</button>
             <button type="button" class="hevy-cancel-btn" id="hevy-btn-cancel">Descartar Entreno</button>
@@ -6489,6 +6980,75 @@
       tx.addEventListener("blur", saveNote);
     });
 
+    // Anterior tocable: copia peso/reps previos a la serie actual.
+    $$(".hevy-prev-btn", main).forEach((btn) => {
+      btn.onclick = () => {
+        const exId = btn.dataset.ex;
+        const sIdx = Number(btn.dataset.set);
+        const set = sess.exercises[exId] && sess.exercises[exId].sets[sIdx];
+        const prev = getPreviousSetData(exId, sIdx);
+        if (!set || !copyAnteriorToSet(set, prev)) return;
+        sess.currentExId = exId;
+        recalculateExercisePRs(exId, sess.exercises[exId].sets, sessionExerciseObj(sess, exId));
+        saveStore();
+        const row = document.getElementById(`hevy-row-${exId}-${sIdx}`);
+        if (row) {
+          const kg = row.querySelector(".input-kg");
+          const reps = row.querySelector(".input-reps");
+          if (kg && set.weight != null) kg.value = editableValue("weight", set.weight);
+          if (reps && set.reps != null) reps.value = editableValue("reps", set.reps);
+        }
+        refreshPRTagsDom(exId);
+        refreshLiveStatsDom();
+        toast("Anterior copiado ✓");
+      };
+    });
+
+    // Nota fijada por ejercicio: persiste entre sesiones, aparte de la
+    // nota de hoy. Se guarda sola; vaciarla o Borrar la elimina.
+    $$(".btn-hevy-pinned-toggle", main).forEach((btn) => {
+      btn.onclick = () => {
+        const panel = document.getElementById(`hevy-pinned-panel-${btn.dataset.ex}`);
+        if (panel) {
+          panel.classList.toggle("hidden");
+          const tx = panel.querySelector("textarea");
+          if (tx && !panel.classList.contains("hidden")) tx.focus();
+        }
+      };
+    });
+    $$(".hevy-pinned-input", main).forEach((tx) => {
+      tx.addEventListener("input", () => {
+        store.pinnedNotes = store.pinnedNotes || {};
+        const clean = tx.value.trim();
+        if (clean) store.pinnedNotes[tx.dataset.ex] = tx.value.slice(0, 1000);
+        else delete store.pinnedNotes[tx.dataset.ex];
+        saveStore();
+      });
+      tx.addEventListener("blur", () => {
+        const y = window.scrollY;
+        renderSession(main);
+        window.scrollTo(0, y);
+      });
+    });
+    $$(".hevy-pinned-delete", main).forEach((btn) => {
+      btn.onclick = () => {
+        store.pinnedNotes = store.pinnedNotes || {};
+        delete store.pinnedNotes[btn.dataset.ex];
+        saveStore();
+        const y = window.scrollY;
+        renderSession(main);
+        window.scrollTo(0, y);
+        toast("Nota fijada borrada ✓");
+      };
+    });
+
+    // Aproximación y añadir ejercicio (entreno libre)
+    $$(".btn-hevy-warmup", main).forEach((btn) => {
+      btn.onclick = () => openWarmupModal(btn.dataset.ex, main);
+    });
+    const addExBtn = $("#hevy-btn-add-exercise", main);
+    if (addExBtn) addExBtn.onclick = () => openAddExerciseModal(main);
+
     // Quick bar logic & Table inputs
     const quickBar = document.getElementById("hevy-quick-bar");
     let activeKgInput = null;
@@ -6570,6 +7130,9 @@
             if (nextIn) nextIn.focus();
           } else if (field === "reps") {
             const nextIn = row.querySelector(".input-rir");
+            if (nextIn) nextIn.focus();
+          } else if (field === "rir") {
+            const nextIn = row.querySelector(".input-rpe");
             if (nextIn) nextIn.focus();
           } else {
             input.blur();
@@ -6674,6 +7237,10 @@
               <span class="summary-stat-value">${summary.exercisesTouched}</span>
             </div>
             ${avgRirHtml}
+            ${summary.avgRpe != null ? `<div class="summary-stat card">
+              <span class="summary-stat-label">RPE medio</span>
+              <span class="summary-stat-value">${escapeHtml(summary.avgRpe.toLocaleString("es-ES", { maximumFractionDigits: 1 }))}</span>
+            </div>` : ""}
           </div>
 
           ${prHtml}
@@ -7790,9 +8357,10 @@
               const chips = (ex.sets || [])
                 .map((s) => {
                   const rir = s.rir != null ? ` RIR${escapeHtml(s.rir)}` : "";
+                  const rpe = s.rpe != null ? ` RPE${escapeHtml(s.rpe)}` : "";
                   const tag = s.type === "warmup" ? " [W]" : s.type === "drop" ? " [D]" : s.type === "failure" ? " [F]" : "";
                   const prTag = s.isPR ? " 🏆" : "";
-                  return `<span class="set-chip">${fmtWeight(s.weight)}×${escapeHtml(s.reps)}${rir}${tag}${prTag}</span>`;
+                  return `<span class="set-chip">${fmtWeight(s.weight)}×${escapeHtml(s.reps)}${rir}${rpe}${tag}${prTag}</span>`;
                 })
                 .join("");
               return `<div><strong style="color:inherit">${escapeHtml(ex.name)}</strong><br/>${chips}</div>`;
@@ -8148,7 +8716,7 @@
     // Sesión huérfana (su rutina ya no existe): conservar y avisar, nunca
     // borrar sin decir nada. Se puede descartar desde Hoy.
     if (
-      store.activeSession &&
+      store.activeSession && !store.activeSession.isFree &&
       !routines.some((r) => r.id === store.activeSession.routineId)
     ) {
       bootNotices.push(

@@ -13,10 +13,10 @@ function extractFn(name) {
   throw new Error("sin cerrar " + name);
 }
 const names = [
-  "escapeHtml","clampRir","isPlainObject","saneBump","saneNum","saneStr","saneBool",
+  "escapeHtml","clampRir","clampRpe","isPlainObject","saneBump","saneNum","saneStr","saneBool",
   "saneDateTime","saneDayKey","saneSafeId","saneUid","saneEntries","saneUnknownKeys",
   "sanitizeSet","sanitizeSets","sanitizeHistoryExercise","sanitizeHistoryEntry",
-  "sanitizeLastByExercise","sanitizeExerciseList","sanitizeActiveSession","sanitizeStore","defaultCompetition","defaultCoach","sanitizeCompetition","sanitizeCoach",
+  "sanitizeLastByExercise","sanitizeExerciseList","sanitizeActiveSession","sanitizePinnedNotes","sanitizeStore","defaultCompetition","defaultCoach","sanitizeCompetition","sanitizeCoach",
   "sanitizeBodyWeights","sanitizeDietPrefs","sanitizeRestSecsByEx","sanitizeDietaComidas",
   "sanitizeMiDieta","validateBackup","csvCell","dietaParseCantidad","dietaCantidadMax","dietaComidasBase","dietaPerfilBase","dietaUid",
 ];

@@ -1121,8 +1121,8 @@ body { overflow: hidden; }
 }
 .hevy-tr {
   display: grid;
-  grid-template-columns: 32px 1fr 64px 52px 44px 40px;
-  gap: 6px;
+  grid-template-columns: 32px 1fr 58px 46px 40px 44px 38px;
+  gap: 4px;
   align-items: center;
   margin-bottom: 6px;
 }
@@ -2549,3 +2549,19 @@ body { overflow: hidden; }
 .hevy-pain-hint { margin: 6px 0 0; font-size: 0.75rem; color: #a1a1aa; }
 .summary-signals { margin-top: 12px; padding: 12px; }
 .summary-signals-title { margin: 0 0 6px; font-weight: 700; font-size: 0.9rem; }
+
+/* Registro Hevy (2027-01-01): Anterior tocable, RPE, nota fijada,
+   aproximación y entreno libre. Misma paleta, sin rediseñar. */
+.hevy-prev-btn { background: none; border: none; padding: 4px 2px; margin: -4px -2px; font-family: inherit; text-align: left; cursor: pointer; min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+.hevy-prev-btn:active .hevy-prev-main { color: #007aff; }
+.hevy-prev-btn:disabled { cursor: default; }
+.hevy-pill.is-pinned { border-color: #eab308; color: #eab308; }
+.hevy-pinned-note { margin: 4px 0 8px; font-size: 0.82rem; color: #eab308; line-height: 1.4; }
+.hevy-pinned-panel { margin: 6px 0 10px; background: #1c1c1e; border: 1px solid #eab308; border-radius: 12px; padding: 10px 12px; }
+.hevy-pinned-input { width: 100%; box-sizing: border-box; background: #12131a; border: 1px solid #2c2c2e; border-radius: 8px; color: #fff; font-family: inherit; font-size: 0.9rem; padding: 8px; resize: vertical; }
+.hevy-pinned-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.hevy-pinned-delete { background: none; border: none; color: #ff3b30; font-family: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; min-height: 44px; padding: 6px 2px; }
+.warmup-preview { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.warmup-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.95rem; }
+.warmup-row .badge-sample.is-warmup { background: #d97706; color: #fff; width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.82rem; }
+.hevy-add-exercise-btn { margin: 4px 0 8px; min-height: 44px; }
